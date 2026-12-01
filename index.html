@@ -1,0 +1,1528 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EcoVolt Studio — Mô Phỏng Tiêu Thụ Điện Năng</title>
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    /* Custom scrollbar & range slider refinements */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 999px; }
+    input[type="range"] {
+      accent-color: #10b981;
+      cursor: pointer;
+    }
+    .room-zone {
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+    .room-zone:hover {
+      filter: brightness(0.97);
+    }
+    .dark .room-zone:hover {
+      filter: brightness(1.12);
+    }
+    @keyframes pulseSoft {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+    .animate-pulse-soft {
+      animation: pulseSoft 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    @keyframes slideInRight {
+      from { opacity: 0; transform: translateX(18px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    .toast-enter {
+      animation: slideInRight 0.22s ease forwards;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased min-h-screen transition-colors duration-200">
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center font-extrabold shadow-sm flex-shrink-0">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+        </div>
+        <div class="truncate">
+          <div class="font-extrabold text-base sm:text-lg leading-tight tracking-tight truncate">EcoVolt Studio</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400 truncate">Mô phỏng tiêu thụ điện & So sánh kịch bản</div>
+        </div>
+      </div>
+
+      <!-- Scenario Switcher Pill (Desktop) -->
+      <div class="hidden md:flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+        <button id="btn-sc-A" onclick="UI.setActiveScenario('A')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all">
+          Kịch bản A (Hiện tại)
+        </button>
+        <button id="btn-sc-B" onclick="UI.setActiveScenario('B')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all">
+          Kịch bản B (Tối ưu)
+        </button>
+      </div>
+
+      <!-- Actions -->
+      <div class="flex items-center gap-2">
+        <button onclick="UI.openDeviceModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors">
+          <span>+ Thêm thiết bị</span>
+        </button>
+        <button id="theme-btn" onclick="UI.toggleTheme()" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors" title="Đổi giao diện Sáng/Tối" aria-label="Đổi giao diện">
+          🌙
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2 overflow-x-auto">
+      <nav class="flex items-center gap-1 py-1.5">
+        <button data-tab="overview" onclick="UI.setTab('overview')" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors">
+          🏠 Sơ đồ nhà & Tổng quan
+        </button>
+        <button data-tab="devices" onclick="UI.setTab('devices')" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors">
+          🔌 Danh sách thiết bị
+        </button>
+        <button data-tab="compare" onclick="UI.setTab('compare')" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors">
+          ⚖️ So sánh A/B & Solar ROI
+        </button>
+        <button data-tab="tariff" onclick="UI.setTab('tariff')" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors">
+          📊 Biểu giá & Dữ liệu
+        </button>
+      </nav>
+
+      <!-- Mobile Scenario Switcher -->
+      <div class="flex md:hidden items-center gap-1 py-1.5 flex-shrink-0">
+        <button id="btn-sc-A-m" onclick="UI.setActiveScenario('A')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold">KB A</button>
+        <button id="btn-sc-B-m" onclick="UI.setActiveScenario('B')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold">KB B</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main id="app-root" class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6"></main>
+
+  <!-- Reusable Modal -->
+  <div id="modal-overlay" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="modal-title" class="text-lg font-bold"></h3>
+        <button onclick="UI.closeModal()" class="w-8 h-8 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-500">✕</button>
+      </div>
+      <div id="modal-body"></div>
+      <div id="modal-footer" class="mt-6 flex items-center justify-end gap-2"></div>
+    </div>
+  </div>
+
+  <!-- Hidden File Input for JSON Import -->
+  <input type="file" id="json-import-input" accept=".json" class="hidden" />
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+  <script>
+    /* ==========================================================================
+       1. TARIFF ENGINE (Biểu giá điện sinh hoạt 6 bậc EVN & Hệ số phát thải CO2)
+       ========================================================================== */
+    const TariffEngine = (() => {
+      // Biểu giá bán lẻ điện sinh hoạt 6 bậc tham chiếu EVN (VNĐ/kWh chưa VAT)
+      const DEFAULT_TIERS = [
+        { id: 1, name: 'Bậc 1 (0 – 50 kWh)', limit: 50, price: 1893, color: '#10b981' },
+        { id: 2, name: 'Bậc 2 (51 – 100 kWh)', limit: 50, price: 1956, color: '#14b8a6' },
+        { id: 3, name: 'Bậc 3 (101 – 200 kWh)', limit: 100, price: 2271, color: '#0ea5e9' },
+        { id: 4, name: 'Bậc 4 (201 – 300 kWh)', limit: 100, price: 2860, color: '#f59e0b' },
+        { id: 5, name: 'Bậc 5 (301 – 400 kWh)', limit: 100, price: 3197, color: '#f97316' },
+        { id: 6, name: 'Bậc 6 (401 kWh trở lên)', limit: Infinity, price: 3302, color: '#ef4444' }
+      ];
+
+      // Biểu giá 3 khung giờ (tham khảo để so sánh giờ cao điểm)
+      const TOU_RATES = {
+        offPeak: 1622,  // 22:00 - 04:00
+        normal: 2518,   // 04:00 - 09:30, 11:30 - 17:00, 20:00 - 22:00
+        peak: 4208      // 09:30 - 11:30, 17:00 - 20:00
+      };
+
+      // Hệ số phát thải lưới điện Việt Nam (kg CO2 / kWh)
+      const CO2_FACTOR = 0.6592;
+
+      function getHourRateType(hour) {
+        if (hour >= 22 || hour < 4) return 'offPeak';
+        if ((hour >= 9 && hour < 11) || (hour >= 17 && hour < 20)) return 'peak';
+        return 'normal';
+      }
+
+      /**
+       * Tính tiền điện bậc thang chi tiết theo tháng
+       */
+      function calculateTieredBill(totalKwh, tiers = DEFAULT_TIERS, vatPercent = 8) {
+        let remaining = Math.max(0, totalKwh);
+        const breakdown = [];
+        let subtotal = 0;
+        let highestTier = 1;
+
+        for (const tier of tiers) {
+          const used = Math.min(remaining, tier.limit);
+          const cost = used * tier.price;
+          if (used > 0) highestTier = tier.id;
+          breakdown.push({
+            ...tier,
+            used: round2(used),
+            cost: Math.round(cost)
+          });
+          subtotal += cost;
+          remaining -= used;
+        }
+
+        const vat = Math.round(subtotal * (vatPercent / 100));
+        const total = Math.round(subtotal + vat);
+        const avgPrice = totalKwh > 0 ? Math.round(total / totalKwh) : 0;
+
+        return {
+          totalKwh: round2(totalKwh),
+          subtotal: Math.round(subtotal),
+          vat,
+          vatPercent,
+          total,
+          avgPrice,
+          highestTier,
+          breakdown
+        };
+      }
+
+      /**
+       * Tính tiền điện theo biểu giá 3 khung giờ (Time-of-Use) dựa trên phụ tải 24h
+       */
+      function calculateTOUBill(hourlyNetKw, days = 30, vatPercent = 8) {
+        let offPeakKwh = 0, normalKwh = 0, peakKwh = 0;
+        hourlyNetKw.forEach((kw, h) => {
+          const kwhMonth = Math.max(0, kw) * days;
+          const type = getHourRateType(h);
+          if (type === 'offPeak') offPeakKwh += kwhMonth;
+          else if (type === 'peak') peakKwh += kwhMonth;
+          else normalKwh += kwhMonth;
+        });
+        const subtotal = offPeakKwh * TOU_RATES.offPeak + normalKwh * TOU_RATES.normal + peakKwh * TOU_RATES.peak;
+        const total = Math.round(subtotal * (1 + vatPercent / 100));
+        return {
+          offPeakKwh: round2(offPeakKwh),
+          normalKwh: round2(normalKwh),
+          peakKwh: round2(peakKwh),
+          total
+        };
+      }
+
+      function round2(n) { return Math.round(n * 100) / 100; }
+
+      return {
+        DEFAULT_TIERS,
+        TOU_RATES,
+        CO2_FACTOR,
+        getHourRateType,
+        calculateTieredBill,
+        calculateTOUBill
+      };
+    })();
+
+    /* ==========================================================================
+       2. SIMULATION ENGINE (Tính toán phụ tải 24h, Solar PV, Phòng & ROI)
+       ========================================================================== */
+    const SimulationEngine = (() => {
+      const ROOMS = {
+        living: { id: 'living', name: 'Phòng khách', icon: '🛋️', color: '#0ea5e9' },
+        bedroom: { id: 'bedroom', name: 'Phòng ngủ', icon: '🛏️', color: '#8b5cf6' },
+        kitchen: { id: 'kitchen', name: 'Nhà bếp', icon: '🍳', color: '#f59e0b' },
+        bathroom: { id: 'bathroom', name: 'Phòng tắm', icon: '🚿', color: '#06b6d4' },
+        utility: { id: 'utility', name: 'Sân & Mái nhà', icon: '☀️', color: '#10b981' }
+      };
+
+      // Đường cong bức xạ mặt trời chuẩn hóa theo giờ (6h - 17h), tổng ~4.2 giờ nắng đỉnh/ngày tại VN
+      const SOLAR_CURVE = [
+        0, 0, 0, 0, 0, 0,
+        0.08, 0.22, 0.42, 0.62, 0.78, 0.88,
+        0.90, 0.82, 0.68, 0.48, 0.25, 0.09,
+        0, 0, 0, 0, 0, 0
+      ];
+
+      /**
+       * Phân bổ công suất của 1 thiết bị vào 24 giờ trong ngày (đơn vị kW)
+       */
+      function getDeviceHourlyKw(dev) {
+        const arr = new Array(24).fill(0);
+        if (!dev.enabled || dev.qty <= 0 || dev.watts <= 0 || dev.hours <= 0) return arr;
+
+        const kw = (dev.watts * dev.qty) / 1000;
+        const start = Math.max(0, Math.min(23, Math.floor(dev.startHour || 0)));
+        let remaining = Math.min(24, dev.hours);
+
+        // Thiết bị chạy theo chu kỳ cả ngày (như tủ lạnh)
+        if (dev.continuous) {
+          const avgKw = (kw * remaining) / 24;
+          for (let h = 0; h < 24; h++) arr[h] = avgKw;
+          return arr;
+        }
+
+        let cur = start;
+        while (remaining > 0) {
+          const slice = Math.min(1, remaining);
+          arr[cur % 24] += kw * slice;
+          remaining -= slice;
+          cur++;
+        }
+        return arr;
+      }
+
+      /**
+       * Chạy mô phỏng toàn bộ cho 1 kịch bản
+       */
+      function simulateScenario(scenario, tariffConfig) {
+        const days = tariffConfig.daysPerMonth || 30;
+        const hourlyLoadKw = new Array(24).fill(0);
+        const roomTotalsKwh = {};
+        const roomActiveWatts = {};
+        Object.keys(ROOMS).forEach(r => { roomTotalsKwh[r] = 0; roomActiveWatts[r] = 0; });
+
+        const deviceStats = scenario.devices.map(dev => {
+          const dailyKwh = dev.enabled ? (dev.watts * dev.hours * dev.qty) / 1000 : 0;
+          const monthlyKwh = dailyKwh * days;
+          const hourly = getDeviceHourlyKw(dev);
+          for (let h = 0; h < 24; h++) hourlyLoadKw[h] += hourly[h];
+
+          const roomId = ROOMS[dev.room] ? dev.room : 'living';
+          roomTotalsKwh[roomId] += monthlyKwh;
+          if (dev.enabled) roomActiveWatts[roomId] += dev.watts * dev.qty;
+
+          return {
+            ...dev,
+            dailyKwh: Math.round(dailyKwh * 100) / 100,
+            monthlyKwh: Math.round(monthlyKwh * 100) / 100
+          };
+        });
+
+        // Mô phỏng điện mặt trời áp mái (nếu bật)
+        const solarKwp = scenario.solar && scenario.solar.enabled ? (scenario.solar.kwp || 0) : 0;
+        const solarEfficiency = 0.82; // Hiệu suất hệ thống (inverter + dây dẫn + nhiệt độ)
+        const hourlySolarKw = SOLAR_CURVE.map(f => solarKwp * f * solarEfficiency);
+
+        let solarGeneratedDaily = 0;
+        let solarSelfConsumedDaily = 0;
+        const hourlyNetGridKw = new Array(24).fill(0);
+
+        for (let h = 0; h < 24; h++) {
+          const load = hourlyLoadKw[h];
+          const gen = hourlySolarKw[h];
+          solarGeneratedDaily += gen;
+          const used = Math.min(load, gen);
+          solarSelfConsumedDaily += used;
+          hourlyNetGridKw[h] = Math.max(0, load - gen);
+        }
+
+        const grossDailyKwh = hourlyLoadKw.reduce((a, b) => a + b, 0);
+        const netDailyKwh = hourlyNetGridKw.reduce((a, b) => a + b, 0);
+        const grossMonthlyKwh = grossDailyKwh * days;
+        const netMonthlyKwh = netDailyKwh * days;
+        const solarMonthlySavedKwh = solarSelfConsumedDaily * days;
+
+        const peakKw = Math.max(...hourlyLoadKw, 0);
+        const peakHour = hourlyLoadKw.indexOf(peakKw);
+
+        const bill = TariffEngine.calculateTieredBill(netMonthlyKwh, tariffConfig.tiers, tariffConfig.vatPercent);
+        const grossBill = TariffEngine.calculateTieredBill(grossMonthlyKwh, tariffConfig.tiers, tariffConfig.vatPercent);
+        const touBill = TariffEngine.calculateTOUBill(hourlyNetGridKw, days, tariffConfig.vatPercent);
+        const co2MonthlyKg = Math.round(netMonthlyKwh * TariffEngine.CO2_FACTOR * 10) / 10;
+
+        return {
+          deviceStats,
+          roomTotalsKwh,
+          roomActiveWatts,
+          hourlyLoadKw,
+          hourlySolarKw,
+          hourlyNetGridKw,
+          grossDailyKwh: Math.round(grossDailyKwh * 100) / 100,
+          netDailyKwh: Math.round(netDailyKwh * 100) / 100,
+          grossMonthlyKwh: Math.round(grossMonthlyKwh * 100) / 100,
+          netMonthlyKwh: Math.round(netMonthlyKwh * 100) / 100,
+          solarGeneratedMonthlyKwh: Math.round(solarGeneratedDaily * days * 100) / 100,
+          solarMonthlySavedKwh: Math.round(solarMonthlySavedKwh * 100) / 100,
+          peakKw: Math.round(peakKw * 100) / 100,
+          peakHour,
+          bill,
+          grossBill,
+          touBill,
+          co2MonthlyKg
+        };
+      }
+
+      return { ROOMS, simulateScenario };
+    })();
+
+    /* ==========================================================================
+       3. DATA STORE (Kịch bản A/B, Thư viện thiết bị mẫu & Persistence)
+       ========================================================================== */
+    const Store = (() => {
+      const STORAGE_KEY = 'ecovolt_simulator_state_v1';
+      const THEME_KEY = 'ecovolt_theme_v1';
+      const uid = () => 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+
+      // Thư viện thiết bị gia dụng mẫu (Presets)
+      const PRESETS = [
+        { name: 'Điều hòa 1.5HP (Thường)', room: 'bedroom', watts: 1200, hours: 7, qty: 1, startHour: 22, continuous: false, category: 'cooling' },
+        { name: 'Điều hòa 1.5HP Inverter', room: 'bedroom', watts: 780, hours: 7, qty: 1, startHour: 22, continuous: false, category: 'cooling' },
+        { name: 'Tủ lạnh 350L Inverter', room: 'kitchen', watts: 130, hours: 10, qty: 1, startHour: 0, continuous: true, category: 'kitchen' },
+        { name: 'Bình nóng lạnh 2500W', room: 'bathroom', watts: 2500, hours: 1.5, qty: 1, startHour: 18, continuous: false, category: 'heating' },
+        { name: 'Bếp từ đôi', room: 'kitchen', watts: 2000, hours: 1.5, qty: 1, startHour: 17, continuous: false, category: 'kitchen' },
+        { name: 'Nồi cơm điện', room: 'kitchen', watts: 700, hours: 1.2, qty: 1, startHour: 17, continuous: false, category: 'kitchen' },
+        { name: 'TV LED 55 inch', room: 'living', watts: 120, hours: 4, qty: 1, startHour: 19, continuous: false, category: 'entertainment' },
+        { name: 'Máy tính để bàn (PC)', room: 'living', watts: 280, hours: 5, qty: 1, startHour: 19, continuous: false, category: 'entertainment' },
+        { name: 'Đèn chiếu sáng LED (12W)', room: 'living', watts: 12, hours: 6, qty: 8, startHour: 18, continuous: false, category: 'lighting' },
+        { name: 'Quạt đứng (55W)', room: 'living', watts: 55, hours: 6, qty: 2, startHour: 12, continuous: false, category: 'cooling' },
+        { name: 'Máy giặt cửa ngang', room: 'bathroom', watts: 1100, hours: 1, qty: 1, startHour: 19, continuous: false, category: 'utility' },
+        { name: 'Bộ phát Wi-Fi & Camera', room: 'living', watts: 20, hours: 24, qty: 1, startHour: 0, continuous: true, category: 'utility' },
+        { name: 'Sạc xe máy điện', room: 'utility', watts: 450, hours: 4, qty: 1, startHour: 22, continuous: false, category: 'utility' }
+      ];
+
+      function getInitialDevicesA() {
+        return [
+          { id: uid(), name: 'Điều hòa phòng ngủ (Thường)', room: 'bedroom', watts: 1200, hours: 8, qty: 1, startHour: 22, continuous: false, enabled: true },
+          { id: uid(), name: 'Điều hòa phòng khách', room: 'living', watts: 1100, hours: 3, qty: 1, startHour: 13, continuous: false, enabled: true },
+          { id: uid(), name: 'Tủ lạnh 350L', room: 'kitchen', watts: 140, hours: 11, qty: 1, startHour: 0, continuous: true, enabled: true },
+          { id: uid(), name: 'Bình nóng lạnh', room: 'bathroom', watts: 2500, hours: 1.5, qty: 1, startHour: 18, continuous: false, enabled: true },
+          { id: uid(), name: 'Bếp từ & Nồi cơm điện', room: 'kitchen', watts: 1800, hours: 1.5, qty: 1, startHour: 17, continuous: false, enabled: true },
+          { id: uid(), name: 'TV 55" & Giải trí', room: 'living', watts: 140, hours: 4, qty: 1, startHour: 19, continuous: false, enabled: true },
+          { id: uid(), name: 'Hệ thống đèn chiếu sáng', room: 'living', watts: 25, hours: 6, qty: 6, startHour: 18, continuous: false, enabled: true },
+          { id: uid(), name: 'Máy giặt cửa ngang', room: 'bathroom', watts: 1100, hours: 0.8, qty: 1, startHour: 20, continuous: false, enabled: true },
+          { id: uid(), name: 'Router Wi-Fi & Thiết bị chờ', room: 'utility', watts: 25, hours: 24, qty: 1, startHour: 0, continuous: true, enabled: true }
+        ];
+      }
+
+      function createDefaultState() {
+        const devicesA = getInitialDevicesA();
+        // Kịch bản B mặc định tối ưu nhẹ hơn (Inverter + LED + Solar 2kWp tắt sẵn để người dùng tự bật thử)
+        const devicesB = devicesA.map(d => {
+          const copy = { ...d, id: uid() };
+          if (copy.name.includes('Điều hòa phòng ngủ')) {
+            copy.name = 'Điều hòa phòng ngủ (Inverter)';
+            copy.watts = 780;
+          }
+          if (copy.name.includes('Hệ thống đèn')) {
+            copy.name = 'Hệ thống đèn LED tiết kiệm';
+            copy.watts = 10;
+          }
+          if (copy.name.includes('Bình nóng lạnh')) {
+            copy.hours = 1;
+          }
+          return copy;
+        });
+
+        return {
+          tariff: {
+            vatPercent: 8,
+            daysPerMonth: 30,
+            tiers: JSON.parse(JSON.stringify(TariffEngine.DEFAULT_TIERS))
+          },
+          scenarios: {
+            A: {
+              name: 'Kịch bản A (Hiện tại)',
+              devices: devicesA,
+              solar: { enabled: false, kwp: 0, investCostVnd: 0 }
+            },
+            B: {
+              name: 'Kịch bản B (Tối ưu)',
+              devices: devicesB,
+              solar: { enabled: false, kwp: 3, investCostVnd: 42000000 }
+            }
+          }
+        };
+      }
+
+      let state = load();
+
+      function load() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return createDefaultState();
+          const parsed = JSON.parse(raw);
+          if (!parsed || !parsed.scenarios || !parsed.scenarios.A || !parsed.scenarios.B) {
+            return createDefaultState();
+          }
+          return parsed;
+        } catch (e) {
+          console.error('Lỗi tải dữ liệu:', e);
+          return createDefaultState();
+        }
+      }
+
+      function save() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          UI.toast('Không thể lưu vào localStorage!', 'danger');
+        }
+      }
+
+      function resetDefault() {
+        state = createDefaultState();
+        save();
+      }
+
+      function cloneAToB() {
+        state.scenarios.B.devices = state.scenarios.A.devices.map(d => ({ ...d, id: uid() }));
+        state.scenarios.B.solar = { ...state.scenarios.A.solar };
+        save();
+      }
+
+      function applySmartOptimizationToB(type) {
+        const scB = state.scenarios.B;
+        if (type === 'inverter') {
+          let changed = 0;
+          scB.devices.forEach(d => {
+            if (d.name.toLowerCase().includes('điều hòa') && d.watts >= 950) {
+              d.watts = Math.round(d.watts * 0.65);
+              if (!d.name.includes('Inverter')) d.name += ' (Inverter)';
+              changed++;
+            }
+          });
+          save();
+          return changed > 0 ? `Đã nâng cấp ${changed} điều hòa sang Inverter (-35% công suất)!` : 'Các điều hòa trong Kịch bản B đã ở mức tiết kiệm.';
+        }
+        if (type === 'led') {
+          let changed = 0;
+          scB.devices.forEach(d => {
+            if (d.name.toLowerCase().includes('đèn') && d.watts > 12) {
+              d.watts = Math.max(8, Math.round(d.watts * 0.45));
+              changed++;
+            }
+          });
+          save();
+          return changed > 0 ? `Đã chuyển ${changed} nhóm đèn sang LED tiết kiệm điện!` : 'Hệ thống đèn đã dùng mức công suất LED.';
+        }
+        if (type === 'waterheater') {
+          let changed = 0;
+          scB.devices.forEach(d => {
+            if (d.name.toLowerCase().includes('nóng lạnh') && d.hours > 0.7) {
+              d.hours = Math.max(0.5, Math.round((d.hours - 0.5) * 10) / 10);
+              changed++;
+            }
+          });
+          save();
+          return changed > 0 ? 'Đã giảm 30 phút/ngày thời gian bật bình nóng lạnh!' : 'Không tìm thấy bình nóng lạnh có thể giảm thêm.';
+        }
+        if (type === 'solar3kw') {
+          scB.solar = { enabled: true, kwp: 3, investCostVnd: 42000000 };
+          save();
+          return 'Đã kích hoạt hệ thống Điện mặt trời áp mái 3 kWp cho Kịch bản B!';
+        }
+        return '';
+      }
+
+      return {
+        PRESETS,
+        uid,
+        getState: () => state,
+        setState: (newState) => { state = newState; save(); },
+        save,
+        resetDefault,
+        cloneAToB,
+        applySmartOptimizationToB,
+        getTheme: () => localStorage.getItem(THEME_KEY) || 'light',
+        setTheme: (t) => localStorage.setItem(THEME_KEY, t)
+      };
+    })();
+
+    /* ==========================================================================
+       4. PURE SVG CHART & FLOORPLAN RENDERERS (Không dùng thư viện ngoài)
+       ========================================================================== */
+    const Visuals = (() => {
+      /**
+       * Vẽ sơ đồ mặt bằng ngôi nhà tương tác (Interactive SVG Floorplan)
+       */
+      function renderFloorplanSVG(sim, selectedRoom) {
+        const roomsMeta = SimulationEngine.ROOMS;
+        const maxRoomKwh = Math.max(...Object.values(sim.roomTotalsKwh), 1);
+
+        const roomBoxes = [
+          { id: 'living', x: 14, y: 14, w: 230, h: 150, labelX: 129, labelY: 75 },
+          { id: 'bedroom', x: 256, y: 14, w: 190, h: 150, labelX: 351, labelY: 75 },
+          { id: 'kitchen', x: 14, y: 176, w: 185, h: 120, labelX: 106, labelY: 224 },
+          { id: 'bathroom', x: 211, y: 176, w: 115, h: 120, labelX: 268, labelY: 224 },
+          { id: 'utility', x: 338, y: 176, w: 108, h: 120, labelX: 392, labelY: 224 }
+        ];
+
+        const shapes = roomBoxes.map(box => {
+          const r = roomsMeta[box.id];
+          const kwh = Math.round(sim.roomTotalsKwh[box.id] || 0);
+          const watts = Math.round(sim.roomActiveWatts[box.id] || 0);
+          const intensity = Math.min(1, kwh / maxRoomKwh);
+          const isSelected = selectedRoom === box.id;
+
+          // Độ đậm màu nền theo mức tiêu thụ điện của phòng
+          const fillAlpha = 0.08 + intensity * 0.22;
+          const strokeColor = isSelected ? '#10b981' : r.color;
+          const strokeWidth = isSelected ? 3.5 : 1.5;
+
+          return `
+            <g class="room-zone" onclick="UI.selectRoom('${box.id}')">
+              <rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" rx="12"
+                fill="${r.color}" fill-opacity="${fillAlpha.toFixed(2)}"
+                stroke="${strokeColor}" stroke-width="${strokeWidth}" />
+              ${watts > 0 ? `<circle cx="${box.x + box.w - 16}" cy="${box.y + 16}" r="5" fill="#10b981" class="animate-pulse-soft" />` : `<circle cx="${box.x + box.w - 16}" cy="${box.y + 16}" r="4.5" fill="#94a3b8" />`}
+              <text x="${box.labelX}" y="${box.labelY - 6}" text-anchor="middle" font-size="22">${r.icon}</text>
+              <text x="${box.labelX}" y="${box.labelY + 16}" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">${r.name}</text>
+              <text x="${box.labelX}" y="${box.labelY + 34}" text-anchor="middle" font-size="11.5" font-weight="600" fill="${r.color}">${kwh} kWh/tháng</text>
+              <text x="${box.labelX}" y="${box.labelY + 49}" text-anchor="middle" font-size="10" fill="#64748b">${watts} W đang bật</text>
+            </g>
+          `;
+        }).join('');
+
+        return `
+          <svg viewBox="0 0 460 310" class="w-full h-auto select-none text-slate-800 dark:text-slate-100">
+            <rect x="4" y="4" width="452" height="302" rx="16" fill="none" stroke="currentColor" stroke-opacity="0.14" stroke-width="2" stroke-dasharray="6 4"/>
+            ${shapes}
+          </svg>
+        `;
+      }
+
+      /**
+       * Vẽ biểu đồ phụ tải 24 giờ (Area & Line SVG) + đường sản lượng Solar PV
+       */
+      function renderLoadProfile24hSVG(sim) {
+        const w = 640, h = 230;
+        const padL = 42, padR = 16, padT = 20, padB = 34;
+        const plotW = w - padL - padR;
+        const plotH = h - padT - padB;
+
+        const maxVal = Math.max(...sim.hourlyLoadKw, ...sim.hourlySolarKw, 1) * 1.18;
+        const xAt = (hr) => padL + (hr / 23) * plotW;
+        const yAt = (val) => padT + plotH - (val / maxVal) * plotH;
+
+        // Vùng nền giờ cao điểm (9-11h, 17-20h)
+        const peakBand1 = `<rect x="${xAt(9)}" y="${padT}" width="${xAt(11) - xAt(9)}" height="${plotH}" fill="#ef4444" fill-opacity="0.07" />`;
+        const peakBand2 = `<rect x="${xAt(17)}" y="${padT}" width="${xAt(20) - xAt(17)}" height="${plotH}" fill="#ef4444" fill-opacity="0.09" />`;
+
+        // Lưới ngang
+        let gridLines = '';
+        for (let i = 0; i <= 4; i++) {
+          const val = (maxVal / 4) * i;
+          const y = yAt(val);
+          gridLines += `
+            <line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="currentColor" stroke-opacity="0.1" stroke-dasharray="3 3" />
+            <text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="10" fill="#94a3b8">${val.toFixed(1)}</text>
+          `;
+        }
+
+        // Trục X giờ
+        let xLabels = '';
+        [0, 3, 6, 9, 12, 15, 18, 21, 23].forEach(hr => {
+          xLabels += `<text x="${xAt(hr)}" y="${h - 10}" text-anchor="middle" font-size="10" fill="#94a3b8">${String(hr).padStart(2, '0')}h</text>`;
+        });
+
+        // Đường phụ tải tiêu thụ
+        const loadPts = sim.hourlyLoadKw.map((v, i) => `${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(' ');
+        const loadArea = `${padL},${padT + plotH} ${loadPts} ${xAt(23).toFixed(1)},${padT + plotH}`;
+
+        // Đường sản lượng mặt trời (nếu có)
+        const hasSolar = sim.solarGeneratedMonthlyKwh > 0;
+        let solarSVG = '';
+        if (hasSolar) {
+          const solarPts = sim.hourlySolarKw.map((v, i) => `${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(' ');
+          const solarArea = `${padL},${padT + plotH} ${solarPts} ${xAt(23).toFixed(1)},${padT + plotH}`;
+          solarSVG = `
+            <polygon points="${solarArea}" fill="#f59e0b" fill-opacity="0.18" />
+            <polyline points="${solarPts}" fill="none" stroke="#f59e0b" stroke-width="2.2" stroke-dasharray="5 3" />
+          `;
+        }
+
+        // Điểm công suất đỉnh
+        const px = xAt(sim.peakHour);
+        const py = yAt(sim.peakKw);
+
+        return `
+          <svg viewBox="0 0 ${w} ${h}" class="w-full h-auto text-slate-600 dark:text-slate-300">
+            <defs>
+              <linearGradient id="loadGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#10b981" stop-opacity="0.35"/>
+                <stop offset="100%" stop-color="#10b981" stop-opacity="0.02"/>
+              </linearGradient>
+            </defs>
+            ${peakBand1}
+            ${peakBand2}
+            ${gridLines}
+            ${xLabels}
+            <text x="10" y="${padT - 6}" font-size="10" fill="#94a3b8">kW</text>
+            <polygon points="${loadArea}" fill="url(#loadGrad)" />
+            <polyline points="${loadPts}" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linejoin="round" />
+            ${solarSVG}
+            <circle cx="${px}" cy="${py}" r="4.5" fill="#ef4444" stroke="#fff" stroke-width="1.5" />
+            <text x="${Math.min(w - 60, Math.max(padL + 30, px))}" y="${Math.max(14, py - 8)}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#ef4444">Đỉnh ${sim.peakKw} kW (${sim.peakHour}h)</text>
+          </svg>
+        `;
+      }
+
+      /**
+       * Vẽ biểu đồ Donut tỷ trọng theo phòng
+       */
+      function renderRoomDonutSVG(sim) {
+        const roomsMeta = SimulationEngine.ROOMS;
+        const entries = Object.entries(sim.roomTotalsKwh)
+          .map(([id, kwh]) => ({ ...roomsMeta[id], kwh }))
+          .filter(x => x.kwh > 0)
+          .sort((a, b) => b.kwh - a.kwh);
+
+        const total = entries.reduce((s, e) => s + e.kwh, 0);
+        if (total <= 0) {
+          return `<div class="text-center py-8 text-sm text-slate-400">Chưa có thiết bị nào đang bật.</div>`;
+        }
+
+        const r = 56, cx = 74, cy = 74;
+        const circumference = 2 * Math.PI * r;
+        let offset = 0;
+
+        const arcs = entries.map(item => {
+          const pct = item.kwh / total;
+          const dash = pct * circumference;
+          const arc = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${item.color}" stroke-width="18"
+            stroke-dasharray="${dash.toFixed(2)} ${circumference.toFixed(2)}"
+            stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})" />`;
+          offset += dash;
+          return arc;
+        }).join('');
+
+        const legend = entries.map(item => {
+          const pct = Math.round((item.kwh / total) * 100);
+          return `
+            <div class="flex items-center justify-between text-xs py-1">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background:${item.color}"></span>
+                <span class="truncate font-medium">${item.icon} ${item.name}</span>
+              </div>
+              <span class="font-bold ml-2">${pct}% <span class="text-slate-400 font-normal">(${Math.round(item.kwh)} kWh)</span></span>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="flex flex-col sm:flex-row items-center gap-5">
+            <svg viewBox="0 0 148 148" class="w-36 h-36 flex-shrink-0">
+              <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="currentColor" stroke-opacity="0.08" stroke-width="18" />
+              ${arcs}
+              <text x="${cx}" y="${cy - 2}" text-anchor="middle" font-size="16" font-weight="800" fill="currentColor">${Math.round(total)}</text>
+              <text x="${cx}" y="${cy + 14}" text-anchor="middle" font-size="10" fill="#94a3b8">kWh/tháng</text>
+            </svg>
+            <div class="flex-1 w-full space-y-0.5">${legend}</div>
+          </div>
+        `;
+      }
+
+      /**
+       * Vẽ biểu đồ cột so sánh Kịch bản A vs Kịch bản B
+       */
+      function renderCompareBarSVG(simA, simB) {
+        const maxBill = Math.max(simA.bill.total, simB.bill.total, 100000);
+        const hA = Math.max(8, Math.round((simA.bill.total / maxBill) * 120));
+        const hB = Math.max(8, Math.round((simB.bill.total / maxBill) * 120));
+
+        return `
+          <svg viewBox="0 0 320 175" class="w-full max-w-sm mx-auto h-auto text-slate-700 dark:text-slate-200">
+            <line x1="25" y1="145" x2="295" y2="145" stroke="currentColor" stroke-opacity="0.2" />
+            <!-- Bar A -->
+            <rect x="65" y="${145 - hA}" width="64" height="${hA}" rx="8" fill="#64748b" />
+            <text x="97" y="${138 - hA}" text-anchor="middle" font-size="11.5" font-weight="700" fill="currentColor">${fmtVndShort(simA.bill.total)}</text>
+            <text x="97" y="164" text-anchor="middle" font-size="11.5" font-weight="600" fill="#94a3b8">Kịch bản A</text>
+            <!-- Bar B -->
+            <rect x="190" y="${145 - hB}" width="64" height="${hB}" rx="8" fill="#10b981" />
+            <text x="222" y="${138 - hB}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#10b981">${fmtVndShort(simB.bill.total)}</text>
+            <text x="222" y="164" text-anchor="middle" font-size="11.5" font-weight="600" fill="#10b981">Kịch bản B</text>
+          </svg>
+        `;
+      }
+
+      return { renderFloorplanSVG, renderLoadProfile24hSVG, renderRoomDonutSVG, renderCompareBarSVG };
+    })();
+
+    /* ==========================================================================
+       HELPERS
+       ========================================================================== */
+    function fmtVnd(n) {
+      return new Intl.NumberFormat('vi-VN').format(Math.round(n || 0)) + ' đ';
+    }
+    function fmtVndShort(n) {
+      if (n >= 1000000) return (n / 1000000).toFixed(2) + ' tr';
+      return Math.round(n / 1000) + 'k';
+    }
+    function escapeHTML(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    /* ==========================================================================
+       5. UI CONTROLLER (Reactive Dashboard, Interactive Controls & Modals)
+       ========================================================================== */
+    const UI = (() => {
+      let currentTab = 'overview';
+      let activeScenarioKey = 'A';
+      let selectedRoom = null; // null = tất cả các phòng
+
+      function init() {
+        applyTheme(Store.getTheme());
+        document.getElementById('json-import-input').addEventListener('change', handleImportJSON);
+        render();
+      }
+
+      function applyTheme(theme) {
+        document.documentElement.classList.toggle('dark', theme === 'dark');
+        Store.setTheme(theme);
+        const btn = document.getElementById('theme-btn');
+        if (btn) btn.textContent = theme === 'dark' ? '☀️' : '🌙';
+      }
+
+      function toggleTheme() {
+        const isDark = document.documentElement.classList.contains('dark');
+        applyTheme(isDark ? 'light' : 'dark');
+      }
+
+      function setTab(tab) {
+        currentTab = tab;
+        render();
+      }
+
+      function setActiveScenario(key) {
+        activeScenarioKey = key;
+        render();
+      }
+
+      function selectRoom(roomId) {
+        selectedRoom = selectedRoom === roomId ? null : roomId;
+        render();
+      }
+
+      function toast(msg, type = 'success') {
+        const container = document.getElementById('toast-container');
+        const colors = {
+          success: 'border-emerald-500 text-emerald-700 dark:text-emerald-300',
+          info: 'border-sky-500 text-sky-700 dark:text-sky-300',
+          warning: 'border-amber-500 text-amber-700 dark:text-amber-300',
+          danger: 'border-rose-500 text-rose-700 dark:text-rose-300'
+        };
+        const el = document.createElement('div');
+        el.className = `toast-enter bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 border-l-4 ${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-sm font-medium`;
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(() => el.remove(), 3200);
+      }
+
+      function openModal(title, bodyHTML, footerHTML) {
+        document.getElementById('modal-title').textContent = title;
+        document.getElementById('modal-body').innerHTML = bodyHTML;
+        document.getElementById('modal-footer').innerHTML = footerHTML;
+        const ov = document.getElementById('modal-overlay');
+        ov.classList.remove('hidden');
+        ov.classList.add('flex');
+      }
+
+      function closeModal() {
+        const ov = document.getElementById('modal-overlay');
+        ov.classList.add('hidden');
+        ov.classList.remove('flex');
+      }
+
+      function updateNavStyles() {
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+          const active = btn.getAttribute('data-tab') === currentTab;
+          btn.className = `tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
+            active
+              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'
+              : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
+          }`;
+        });
+
+        const setScBtn = (id, key) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          const active = activeScenarioKey === key;
+          el.className = el.id.endsWith('-m')
+            ? `px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all ${active ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'}`
+            : `px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${active ? 'bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'}`;
+        };
+        setScBtn('btn-sc-A', 'A');
+        setScBtn('btn-sc-B', 'B');
+        setScBtn('btn-sc-A-m', 'A');
+        setScBtn('btn-sc-B-m', 'B');
+      }
+
+      function render() {
+        updateNavStyles();
+        const root = document.getElementById('app-root');
+        const state = Store.getState();
+        const simA = SimulationEngine.simulateScenario(state.scenarios.A, state.tariff);
+        const simB = SimulationEngine.simulateScenario(state.scenarios.B, state.tariff);
+        const activeSim = activeScenarioKey === 'A' ? simA : simB;
+        const activeSc = state.scenarios[activeScenarioKey];
+
+        if (currentTab === 'overview') {
+          root.innerHTML = renderOverviewTab(activeSc, activeSim);
+        } else if (currentTab === 'devices') {
+          root.innerHTML = renderDevicesTab(activeSc, activeSim);
+        } else if (currentTab === 'compare') {
+          root.innerHTML = renderCompareTab(state, simA, simB);
+        } else if (currentTab === 'tariff') {
+          root.innerHTML = renderTariffTab(state, activeSim);
+        }
+      }
+
+      /* ------------------------------------------------------------------------
+         TAB 1: SƠ ĐỒ NHÀ & TỔNG QUAN (Interactive Floorplan + 24h Load Profile)
+         ------------------------------------------------------------------------ */
+      function renderOverviewTab(sc, sim) {
+        const roomFilterName = selectedRoom ? SimulationEngine.ROOMS[selectedRoom].name : 'Tất cả các phòng';
+        const filteredDevices = selectedRoom
+          ? sim.deviceStats.filter(d => d.room === selectedRoom)
+          : sim.deviceStats;
+
+        return `
+          <!-- KPI Summary Row -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+              <div class="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                <span>HÓA ĐƠN DỰ BÁO / THÁNG</span>
+                <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">Bậc ${sim.bill.highestTier}</span>
+              </div>
+              <div class="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">${fmtVnd(sim.bill.total)}</div>
+              <div class="text-xs text-slate-500 mt-1">Gồm VAT ${sim.bill.vatPercent}% • TB ${fmtVnd(sim.bill.avgPrice)}/kWh</div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+              <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">ĐIỆN NĂNG LƯỚI / THÁNG</div>
+              <div class="text-2xl font-extrabold">${sim.netMonthlyKwh} <span class="text-sm font-semibold text-slate-400">kWh</span></div>
+              <div class="text-xs text-slate-500 mt-1">Trung bình <strong>${sim.netDailyKwh} kWh/ngày</strong>${sim.solarMonthlySavedKwh > 0 ? ` • Solar giảm ${sim.solarMonthlySavedKwh} kWh` : ''}</div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+              <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">CÔNG SUẤT ĐỈNH (PEAK)</div>
+              <div class="text-2xl font-extrabold text-rose-600 dark:text-rose-400">${sim.peakKw} <span class="text-sm font-semibold text-slate-400">kW</span></div>
+              <div class="text-xs text-slate-500 mt-1">Đạt đỉnh lúc <strong>${String(sim.peakHour).padStart(2, '0')}:00</strong> • TOU: ${fmtVndShort(sim.touBill.total)}/tháng</div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+              <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">PHÁT THẢI CO₂ ƯỚC TÍNH</div>
+              <div class="text-2xl font-extrabold text-sky-600 dark:text-sky-400">${sim.co2MonthlyKg} <span class="text-sm font-semibold text-slate-400">kg</span></div>
+              <div class="text-xs text-slate-500 mt-1">Tương đương cần ~<strong>${Math.max(1, Math.round(sim.co2MonthlyKg / 1.8))}</strong> cây xanh hấp thụ/tháng</div>
+            </div>
+          </div>
+
+          <!-- Interactive Floorplan & Quick Room Controller -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+              <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+                <div>
+                  <h2 class="font-bold text-base">Sơ đồ ngôi nhà tương tác (${escapeHTML(sc.name)})</h2>
+                  <p class="text-xs text-slate-500">Nhấp vào từng phòng để lọc và bật/tắt nhanh thiết bị. Màu càng đậm điện năng càng cao.</p>
+                </div>
+                ${selectedRoom ? `<button onclick="UI.selectRoom(null)" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200">Xem toàn bộ nhà</button>` : ''}
+              </div>
+              <div class="bg-slate-50 dark:bg-slate-950/60 rounded-xl p-2 border border-slate-100 dark:border-slate-800">
+                ${Visuals.renderFloorplanSVG(sim, selectedRoom)}
+              </div>
+            </div>
+
+            <!-- Room Devices Quick Control -->
+            <div class="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm flex flex-col">
+              <div class="flex items-center justify-between mb-3">
+                <h2 class="font-bold text-base">Điều khiển nhanh: ${escapeHTML(roomFilterName)}</h2>
+                <span class="text-xs font-semibold text-slate-400">${filteredDevices.length} thiết bị</span>
+              </div>
+              <div class="space-y-3 overflow-y-auto max-h-[340px] pr-1 flex-1">
+                ${filteredDevices.length === 0 ? `<div class="text-sm text-slate-400 text-center py-10">Chưa có thiết bị nào trong phòng này.</div>` : filteredDevices.map(d => `
+                  <div class="p-3 rounded-xl border ${d.enabled ? 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40' : 'border-slate-200/60 dark:border-slate-800 opacity-60'} transition-all">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="min-w-0">
+                        <div class="font-semibold text-sm truncate">${escapeHTML(d.name)}</div>
+                        <div class="text-xs text-slate-500">${d.watts}W × ${d.qty} • <strong>${d.monthlyKwh} kWh/tháng</strong></div>
+                      </div>
+                      <button onclick="UI.toggleDevice('${d.id}')" class="px-2.5 py-1 rounded-lg text-xs font-bold flex-shrink-0 ${d.enabled ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'}">
+                        ${d.enabled ? 'Đang bật' : 'Đang tắt'}
+                      </button>
+                    </div>
+                    ${d.enabled ? `
+                      <div class="mt-2.5 flex items-center gap-3 text-xs">
+                        <span class="text-slate-500 w-20 flex-shrink-0">Giờ/ngày: <strong>${d.hours}h</strong></span>
+                        <input type="range" min="0.5" max="24" step="0.5" value="${d.hours}"
+                          oninput="UI.updateDeviceHours('${d.id}', this.value)" class="w-full h-1.5 rounded-lg" />
+                      </div>
+                    ` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+
+          <!-- Charts Row: 24h Load Profile + Room Donut -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+              <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+                <div>
+                  <h2 class="font-bold text-base">Biểu đồ phụ tải 24 giờ (Load Profile)</h2>
+                  <p class="text-xs text-slate-500">Vùng đỏ nhạt là giờ cao điểm lưới điện (9h–11h & 17h–20h).</p>
+                </div>
+                <div class="flex items-center gap-3 text-xs">
+                  <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Tiêu thụ</span>
+                  ${sim.solarGeneratedMonthlyKwh > 0 ? `<span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Solar PV</span>` : ''}
+                </div>
+              </div>
+              ${Visuals.renderLoadProfile24hSVG(sim)}
+            </div>
+
+            <div class="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+              <h2 class="font-bold text-base mb-1">Tỷ trọng điện năng theo khu vực</h2>
+              <p class="text-xs text-slate-500 mb-4">Phân bổ tổng kWh tiêu thụ của các phòng trong tháng.</p>
+              ${Visuals.renderRoomDonutSVG(sim)}
+            </div>
+          </div>
+        `;
+      }
+
+      /* ------------------------------------------------------------------------
+         TAB 2: QUẢN LÝ THIẾT BỊ CHI TIẾT
+         ------------------------------------------------------------------------ */
+      function renderDevicesTab(sc, sim) {
+        return `
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+            <div class="flex items-center justify-between flex-wrap gap-3 mb-4">
+              <div>
+                <h2 class="font-bold text-lg">Danh sách thiết bị — ${escapeHTML(sc.name)}</h2>
+                <p class="text-xs text-slate-500">Kéo thanh trượt công suất hoặc số giờ để xem hóa đơn cập nhật ngay lập tức.</p>
+              </div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <button onclick="UI.openPresetModal()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold">📦 Thêm từ thư viện mẫu</button>
+                <button onclick="UI.openDeviceModal()" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">+ Tạo thiết bị mới</button>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500">
+                    <th class="py-3 px-2">Trạng thái</th>
+                    <th class="py-3 px-2">Thiết bị & Phòng</th>
+                    <th class="py-3 px-2">Công suất (W)</th>
+                    <th class="py-3 px-2">Giờ/ngày</th>
+                    <th class="py-3 px-2">Khung giờ</th>
+                    <th class="py-3 px-2 text-right">kWh/tháng</th>
+                    <th class="py-3 px-2 text-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80">
+                  ${sim.deviceStats.map(d => {
+                    const r = SimulationEngine.ROOMS[d.room] || SimulationEngine.ROOMS.living;
+                    return `
+                      <tr class="${d.enabled ? '' : 'opacity-50'}">
+                        <td class="py-3 px-2">
+                          <button onclick="UI.toggleDevice('${d.id}')" class="px-2.5 py-1 rounded-lg text-xs font-bold ${d.enabled ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-slate-200 text-slate-600 dark:bg-slate-800'}">
+                            ${d.enabled ? 'BẬT' : 'TẮT'}
+                          </button>
+                        </td>
+                        <td class="py-3 px-2">
+                          <div class="font-semibold">${escapeHTML(d.name)} <span class="text-xs text-slate-400">×${d.qty}</span></div>
+                          <div class="text-xs text-slate-500">${r.icon} ${r.name}</div>
+                        </td>
+                        <td class="py-3 px-2 font-mono font-semibold">${d.watts} W</td>
+                        <td class="py-3 px-2 min-w-[140px]">
+                          <div class="flex items-center gap-2">
+                            <input type="range" min="0.5" max="24" step="0.5" value="${d.hours}" oninput="UI.updateDeviceHours('${d.id}', this.value)" class="w-24 h-1.5" />
+                            <span class="text-xs font-bold w-10">${d.hours}h</span>
+                          </div>
+                        </td>
+                        <td class="py-3 px-2 text-xs text-slate-500">
+                          ${d.continuous ? 'Đều 24/24' : `Từ ${String(d.startHour).padStart(2, '0')}:00`}
+                        </td>
+                        <td class="py-3 px-2 text-right font-bold text-emerald-600 dark:text-emerald-400">${d.monthlyKwh}</td>
+                        <td class="py-3 px-2 text-right whitespace-nowrap">
+                          <button onclick="UI.openDeviceModal('${d.id}')" class="px-2 py-1 rounded-lg text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800">✏️</button>
+                          <button onclick="UI.deleteDevice('${d.id}')" class="px-2 py-1 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10">🗑</button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      /* ------------------------------------------------------------------------
+         TAB 3: SO SÁNH KỊCH BẢN A/B & ĐIỆN MẶT TRỜI (SOLAR ROI)
+         ------------------------------------------------------------------------ */
+      function renderCompareTab(state, simA, simB) {
+        const diffMoney = simA.bill.total - simB.bill.total;
+        const diffKwh = Math.round((simA.netMonthlyKwh - simB.netMonthlyKwh) * 10) / 10;
+        const diffCo2 = Math.round((simA.co2MonthlyKg - simB.co2MonthlyKg) * 10) / 10;
+        const yearlySavings = diffMoney * 12;
+
+        const solarB = state.scenarios.B.solar || { enabled: false, kwp: 3, investCostVnd: 42000000 };
+        const solarMonthlySavingMoney = simB.grossBill.total - simB.bill.total;
+        const roiMonths = (solarB.enabled && solarMonthlySavingMoney > 0 && solarB.investCostVnd > 0)
+          ? Math.ceil(solarB.investCostVnd / solarMonthlySavingMoney)
+          : null;
+
+        return `
+          <!-- Banner Kết Quả Tiết Kiệm -->
+          <div class="rounded-2xl p-6 bg-gradient-to-r ${diffMoney >= 0 ? 'from-emerald-600 to-teal-600' : 'from-amber-600 to-orange-600'} text-white shadow-md">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <div class="text-xs uppercase font-bold tracking-wider opacity-85">So sánh Kịch bản B so với Kịch bản A</div>
+                <div class="text-2xl sm:text-3xl font-extrabold mt-1">
+                  ${diffMoney >= 0 ? `Tiết kiệm ${fmtVnd(diffMoney)} / tháng` : `Tăng thêm ${fmtVnd(Math.abs(diffMoney))} / tháng`}
+                </div>
+                <div class="text-sm opacity-90 mt-1">
+                  Tương đương <strong>${fmtVnd(Math.abs(yearlySavings))}/năm</strong> • Giảm <strong>${diffKwh} kWh</strong> và <strong>${diffCo2} kg CO₂</strong> mỗi tháng.
+                </div>
+              </div>
+              <button onclick="UI.cloneAToB()" class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-xs text-sm font-bold border border-white/25 transition-colors self-start md:self-center">
+                📋 Nhân bản Kịch bản A → B
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Biểu đồ so sánh & Bảng đối chiếu -->
+            <div class="lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
+              <h2 class="font-bold text-base">Đối chiếu chi phí hàng tháng</h2>
+              ${Visuals.renderCompareBarSVG(simA, simB)}
+              <div class="grid grid-cols-2 gap-3 text-xs pt-2 border-t border-slate-100 dark:border-slate-800">
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+                  <div class="font-bold text-slate-500 mb-1">KỊCH BẢN A</div>
+                  <div>Điện lưới: <strong>${simA.netMonthlyKwh} kWh</strong></div>
+                  <div>Bậc cao nhất: <strong>Bậc ${simA.bill.highestTier}</strong></div>
+                  <div>Hóa đơn: <strong>${fmtVnd(simA.bill.total)}</strong></div>
+                </div>
+                <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200/60 dark:border-emerald-500/20">
+                  <div class="font-bold text-emerald-700 dark:text-emerald-400 mb-1">KỊCH BẢN B</div>
+                  <div>Điện lưới: <strong>${simB.netMonthlyKwh} kWh</strong></div>
+                  <div>Bậc cao nhất: <strong>Bậc ${simB.bill.highestTier}</strong></div>
+                  <div>Hóa đơn: <strong class="text-emerald-600 dark:text-emerald-400">${fmtVnd(simB.bill.total)}</strong></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Gợi ý tối ưu 1 chạm & Cấu hình Điện mặt trời áp mái (Solar ROI) -->
+            <div class="lg:col-span-6 space-y-6">
+              <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+                <h2 class="font-bold text-base mb-1">Áp dụng nhanh giải pháp tối ưu cho Kịch bản B</h2>
+                <p class="text-xs text-slate-500 mb-4">Thử nghiệm các kịch bản nâng cấp thiết bị phổ biến chỉ với 1 lần nhấn.</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button onclick="UI.applyOpt('inverter')" class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 text-left transition-colors">
+                    <div class="font-bold text-xs">❄️ Đổi điều hòa Inverter</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">Giảm ~35% công suất điều hòa thường</div>
+                  </button>
+                  <button onclick="UI.applyOpt('led')" class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 text-left transition-colors">
+                    <div class="font-bold text-xs">💡 Thay toàn bộ đèn LED</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">Giảm ~55% điện năng chiếu sáng</div>
+                  </button>
+                  <button onclick="UI.applyOpt('waterheater')" class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 text-left transition-colors">
+                    <div class="font-bold text-xs">🚿 Giảm 30p bình nóng lạnh</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">Tắt sớm bình nóng lạnh mỗi ngày</div>
+                  </button>
+                  <button onclick="UI.applyOpt('solar3kw')" class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-amber-500 text-left transition-colors">
+                    <div class="font-bold text-xs">☀️ Lắp Solar áp mái 3 kWp</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">Tự dùng điện mặt trời ban ngày</div>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Solar PV & ROI Calculator for Scenario B -->
+              <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+                <div class="flex items-center justify-between mb-3">
+                  <div>
+                    <h2 class="font-bold text-base">☀️ Mô phỏng Điện mặt trời áp mái (Kịch bản B)</h2>
+                    <p class="text-xs text-slate-500">Tính sản lượng tự dùng ban ngày (6h–17h) và thời gian hoàn vốn ROI.</p>
+                  </div>
+                  <button onclick="UI.toggleSolarB()" class="px-3 py-1.5 rounded-xl text-xs font-bold ${solarB.enabled ? 'bg-amber-500 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">
+                    ${solarB.enabled ? 'Đang bật' : 'Đang tắt'}
+                  </button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs ${solarB.enabled ? '' : 'opacity-50 pointer-events-none'}">
+                  <div>
+                    <label class="block font-semibold mb-1">Công suất lắp đặt: <strong class="text-amber-600">${solarB.kwp} kWp</strong></label>
+                    <input type="range" min="1" max="10" step="0.5" value="${solarB.kwp}" oninput="UI.updateSolarB('kwp', this.value)" class="w-full" />
+                  </div>
+                  <div>
+                    <label class="block font-semibold mb-1">Chi phí đầu tư (VNĐ)</label>
+                    <input type="number" step="1000000" value="${solarB.investCostVnd}" onchange="UI.updateSolarB('investCostVnd', this.value)"
+                      class="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold" />
+                  </div>
+                </div>
+                ${solarB.enabled ? `
+                  <div class="mt-4 p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200/70 dark:border-amber-500/20 text-xs grid grid-cols-3 gap-2 text-center">
+                    <div>
+                      <div class="text-slate-500">Tự dùng/tháng</div>
+                      <div class="font-extrabold text-amber-700 dark:text-amber-400 text-sm">${simB.solarMonthlySavedKwh} kWh</div>
+                    </div>
+                    <div>
+                      <div class="text-slate-500">Giảm hóa đơn</div>
+                      <div class="font-extrabold text-emerald-600 dark:text-emerald-400 text-sm">${fmtVnd(solarMonthlySavingMoney)}</div>
+                    </div>
+                    <div>
+                      <div class="text-slate-500">Hoàn vốn (ROI)</div>
+                      <div class="font-extrabold text-slate-800 dark:text-slate-100 text-sm">${roiMonths ? `${(roiMonths / 12).toFixed(1)} năm (${roiMonths} th)` : '—'}</div>
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      /* ------------------------------------------------------------------------
+         TAB 4: BIỂU GIÁ BẬC THANG EVN & QUẢN LÝ DỮ LIỆU
+         ------------------------------------------------------------------------ */
+      function renderTariffTab(state, activeSim) {
+        return `
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Bảng phân bổ 6 bậc thang hiện tại -->
+            <div class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+              <div class="flex items-center justify-between flex-wrap gap-2 mb-4">
+                <div>
+                  <h2 class="font-bold text-base">Chi tiết hóa đơn theo 6 bậc thang EVN</h2>
+                  <p class="text-xs text-slate-500">Đang hiển thị cho <strong>${escapeHTML(state.scenarios[activeScenarioKey].name)}</strong> (${activeSim.netMonthlyKwh} kWh/tháng).</p>
+                </div>
+                <div class="flex items-center gap-2 text-xs">
+                  <label class="font-semibold">Thuế VAT (%):</label>
+                  <select onchange="UI.updateVat(this.value)" class="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold">
+                    <option value="8" ${state.tariff.vatPercent == 8 ? 'selected' : ''}>8%</option>
+                    <option value="10" ${state.tariff.vatPercent == 10 ? 'selected' : ''}>10%</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="space-y-3">
+                ${activeSim.bill.breakdown.map(b => {
+                  const pct = b.limit === Infinity ? (b.used > 0 ? 100 : 0) : Math.min(100, Math.round((b.used / b.limit) * 100));
+                  return `
+                    <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
+                      <div class="flex items-center justify-between text-xs mb-1.5">
+                        <span class="font-bold">${b.name}</span>
+                        <span class="font-mono text-slate-500">${fmtVnd(b.price)}/kWh</span>
+                      </div>
+                      <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden mb-1.5">
+                        <div class="h-full rounded-full transition-all" style="width:${pct}%; background:${b.color}"></div>
+                      </div>
+                      <div class="flex items-center justify-between text-xs">
+                        <span class="text-slate-500">Tiêu thụ: <strong>${b.used} kWh</strong></span>
+                        <span class="font-bold">${fmtVnd(b.cost)}</span>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+
+              <div class="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 space-y-1 text-sm">
+                <div class="flex justify-between text-slate-500"><span>Tiền điện trước thuế:</span><span>${fmtVnd(activeSim.bill.subtotal)}</span></div>
+                <div class="flex justify-between text-slate-500"><span>Thuế GTGT (${activeSim.bill.vatPercent}%):</span><span>${fmtVnd(activeSim.bill.vat)}</span></div>
+                <div class="flex justify-between font-extrabold text-base text-emerald-600 dark:text-emerald-400 pt-1">
+                  <span>Tổng cộng thanh toán:</span><span>${fmtVnd(activeSim.bill.total)}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sao lưu / Khôi phục & Đặt lại dữ liệu -->
+            <div class="lg:col-span-5 space-y-6">
+              <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+                <h2 class="font-bold text-base mb-1">So sánh với Biểu giá 3 khung giờ (TOU)</h2>
+                <p class="text-xs text-slate-500 mb-3">Ước tính nếu áp dụng đồng hồ 3 giá (Cao điểm / Bình thường / Thấp điểm):</p>
+                <div class="space-y-2 text-xs">
+                  <div class="flex justify-between p-2.5 rounded-lg bg-rose-50 dark:bg-rose-500/10"><span>Giờ cao điểm (4.208đ/kWh):</span><strong>${activeSim.touBill.peakKwh} kWh</strong></div>
+                  <div class="flex justify-between p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800"><span>Giờ bình thường (2.518đ/kWh):</span><strong>${activeSim.touBill.normalKwh} kWh</strong></div>
+                  <div class="flex justify-between p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-500/10"><span>Giờ thấp điểm (1.622đ/kWh):</span><strong>${activeSim.touBill.offPeakKwh} kWh</strong></div>
+                  <div class="flex justify-between pt-2 font-bold text-sm">
+                    <span>Tổng hóa đơn TOU (gồm VAT):</span>
+                    <span>${fmtVnd(activeSim.touBill.total)}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+                <h2 class="font-bold text-base mb-1">Quản lý dữ liệu cục bộ</h2>
+                <p class="text-xs text-slate-500 mb-4">Dữ liệu được lưu tự động trên trình duyệt (localStorage).</p>
+                <div class="flex flex-col gap-2.5">
+                  <button onclick="UI.exportJSON()" class="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold">⬇ Xuất cấu hình JSON</button>
+                  <button onclick="document.getElementById('json-import-input').click()" class="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold">⬆ Nhập cấu hình từ JSON</button>
+                  <button onclick="UI.openResetModal()" class="w-full py-2.5 px-4 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 text-xs font-bold">🔄 Khôi phục dữ liệu mẫu ban đầu</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      /* ------------------------------------------------------------------------
+         ACTIONS & MODALS
+         ------------------------------------------------------------------------ */
+      function toggleDevice(id) {
+        const sc = Store.getState().scenarios[activeScenarioKey];
+        const dev = sc.devices.find(d => d.id === id);
+        if (!dev) return;
+        dev.enabled = !dev.enabled;
+        Store.save();
+        render();
+      }
+
+      function updateDeviceHours(id, val) {
+        const sc = Store.getState().scenarios[activeScenarioKey];
+        const dev = sc.devices.find(d => d.id === id);
+        if (!dev) return;
+        dev.hours = parseFloat(val) || 0;
+        Store.save();
+        render();
+      }
+
+      function deleteDevice(id) {
+        const sc = Store.getState().scenarios[activeScenarioKey];
+        sc.devices = sc.devices.filter(d => d.id !== id);
+        Store.save();
+        render();
+        toast('Đã xóa thiết bị khỏi kịch bản.', 'info');
+      }
+
+      function openDeviceModal(devId = null) {
+        const sc = Store.getState().scenarios[activeScenarioKey];
+        const dev = devId ? sc.devices.find(d => d.id === devId) : null;
+        const rooms = SimulationEngine.ROOMS;
+
+        openModal(
+          dev ? 'Chỉnh sửa thiết bị' : `Thêm thiết bị vào ${sc.name}`,
+          `
+            <div class="space-y-3 text-sm">
+              <div>
+                <label class="block text-xs font-semibold mb-1">Tên thiết bị</label>
+                <input id="f-name" type="text" value="${escapeHTML(dev?.name || '')}" placeholder="VD: Máy hút ẩm, Lò vi sóng..."
+                  class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold mb-1">Khu vực / Phòng</label>
+                  <select id="f-room" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                    ${Object.values(rooms).map(r => `<option value="${r.id}" ${(dev?.room || selectedRoom) === r.id ? 'selected' : ''}>${r.icon} ${r.name}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold mb-1">Số lượng</label>
+                  <input id="f-qty" type="number" min="1" max="50" value="${dev?.qty || 1}"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold mb-1">Công suất (Watt)</label>
+                  <input id="f-watts" type="number" min="1" max="15000" value="${dev?.watts || 100}"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold mb-1">Số giờ dùng / ngày</label>
+                  <input id="f-hours" type="number" min="0.1" max="24" step="0.1" value="${dev?.hours || 2}"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-3 items-center">
+                <div>
+                  <label class="block text-xs font-semibold mb-1">Giờ bắt đầu bật (0–23h)</label>
+                  <input id="f-start" type="number" min="0" max="23" value="${dev?.startHour ?? 18}"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+                </div>
+                <label class="flex items-center gap-2 text-xs font-semibold pt-5 cursor-pointer">
+                  <input id="f-cont" type="checkbox" ${dev?.continuous ? 'checked' : ''} class="w-4 h-4 accent-emerald-600" />
+                  Phân bổ đều 24/24 (Tủ lạnh, Wi-Fi)
+                </label>
+              </div>
+            </div>
+          `,
+          `
+            <button onclick="UI.closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Hủy</button>
+            <button onclick="UI.saveDevice('${devId || ''}')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Lưu thiết bị</button>
+          `
+        );
+      }
+
+      function saveDevice(devId) {
+        const name = document.getElementById('f-name').value.trim();
+        const room = document.getElementById('f-room').value;
+        const qty = Math.max(1, parseInt(document.getElementById('f-qty').value, 10) || 1);
+        const watts = Math.max(1, parseFloat(document.getElementById('f-watts').value) || 0);
+        const hours = Math.min(24, Math.max(0.1, parseFloat(document.getElementById('f-hours').value) || 1));
+        const startHour = Math.min(23, Math.max(0, parseInt(document.getElementById('f-start').value, 10) || 0));
+        const continuous = document.getElementById('f-cont').checked;
+
+        if (!name) return toast('Vui lòng nhập tên thiết bị!', 'warning');
+
+        const sc = Store.getState().scenarios[activeScenarioKey];
+        if (devId) {
+          const item = sc.devices.find(d => d.id === devId);
+          if (item) Object.assign(item, { name, room, qty, watts, hours, startHour, continuous });
+        } else {
+          sc.devices.unshift({ id: Store.uid(), name, room, qty, watts, hours, startHour, continuous, enabled: true });
+        }
+        Store.save();
+        closeModal();
+        render();
+        toast('Đã lưu thông tin thiết bị!', 'success');
+      }
+
+      function openPresetModal() {
+        openModal(
+          'Thư viện thiết bị gia dụng mẫu',
+          `
+            <p class="text-xs text-slate-500 mb-3">Nhấn vào thiết bị để thêm nhanh vào <strong>${escapeHTML(Store.getState().scenarios[activeScenarioKey].name)}</strong>:</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-80 overflow-y-auto pr-1">
+              ${Store.PRESETS.map((p, idx) => `
+                <button onclick="UI.addPreset(${idx})" class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 text-left transition-colors">
+                  <div class="font-bold text-xs">${escapeHTML(p.name)}</div>
+                  <div class="text-[11px] text-slate-500 mt-0.5">${p.watts}W • ${p.hours}h/ngày • ${SimulationEngine.ROOMS[p.room].name}</div>
+                </button>
+              `).join('')}
+            </div>
+          `,
+          `<button onclick="UI.closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Đóng</button>`
+        );
+      }
+
+      function addPreset(idx) {
+        const p = Store.PRESETS[idx];
+        if (!p) return;
+        Store.getState().scenarios[activeScenarioKey].devices.unshift({
+          ...p,
+          id: Store.uid(),
+          enabled: true
+        });
+        Store.save();
+        render();
+        toast(`Đã thêm "${p.name}"!`, 'success');
+      }
+
+      function cloneAToB() {
+        Store.cloneAToB();
+        render();
+        toast('Đã sao chép toàn bộ thiết bị từ Kịch bản A sang Kịch bản B!', 'success');
+      }
+
+      function applyOpt(type) {
+        const msg = Store.applySmartOptimizationToB(type);
+        render();
+        if (msg) toast(msg, 'success');
+      }
+
+      function toggleSolarB() {
+        const solar = Store.getState().scenarios.B.solar;
+        solar.enabled = !solar.enabled;
+        if (solar.enabled && !solar.kwp) solar.kwp = 3;
+        if (solar.enabled && !solar.investCostVnd) solar.investCostVnd = 42000000;
+        Store.save();
+        render();
+      }
+
+      function updateSolarB(field, val) {
+        const solar = Store.getState().scenarios.B.solar;
+        solar[field] = parseFloat(val) || 0;
+        if (field === 'kwp') {
+          solar.investCostVnd = Math.round(solar.kwp * 14000000);
+        }
+        Store.save();
+        render();
+      }
+
+      function updateVat(val) {
+        Store.getState().tariff.vatPercent = parseInt(val, 10) || 8;
+        Store.save();
+        render();
+        toast('Đã cập nhật mức thuế VAT!', 'info');
+      }
+
+      function exportJSON() {
+        const blob = new Blob([JSON.stringify(Store.getState(), null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ecovolt-config-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        toast('Đã xuất file cấu hình JSON!', 'success');
+      }
+
+      function handleImportJSON(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            if (!parsed.scenarios || !parsed.scenarios.A || !parsed.scenarios.B) {
+              throw new Error('Cấu trúc file JSON không hợp lệ.');
+            }
+            Store.setState(parsed);
+            render();
+            toast('Đã nhập cấu hình thành công!', 'success');
+          } catch (err) {
+            toast('Lỗi nhập JSON: ' + err.message, 'danger');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      }
+
+      function openResetModal() {
+        openModal(
+          'Khôi phục dữ liệu mẫu ban đầu?',
+          `<p class="text-sm text-slate-500">Toàn bộ danh sách thiết bị và tùy chỉnh của Kịch bản A & B sẽ được đưa về dữ liệu mẫu mặc định.</p>`,
+          `
+            <button onclick="UI.closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Hủy</button>
+            <button onclick="Store.resetDefault(); UI.closeModal(); UI.render(); UI.toast('Đã khôi phục dữ liệu mặc định!', 'success');" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">Xác nhận khôi phục</button>
+          `
+        );
+      }
+
+      return {
+        init,
+        render,
+        toggleTheme,
+        setTab,
+        setActiveScenario,
+        selectRoom,
+        toast,
+        openModal,
+        closeModal,
+        toggleDevice,
+        updateDeviceHours,
+        deleteDevice,
+        openDeviceModal,
+        saveDevice,
+        openPresetModal,
+        addPreset,
+        cloneAToB,
+        applyOpt,
+        toggleSolarB,
+        updateSolarB,
+        updateVat,
+        exportJSON,
+        openResetModal
+      };
+    })();
+
+    window.addEventListener('DOMContentLoaded', () => UI.init());
+  </script>
+</body>
+</html>
