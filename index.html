@@ -71,19 +71,12 @@
         </div>
       </div>
 
-      <!-- Scenario Switcher Pill (Desktop) -->
-      <div class="hidden md:flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
-        <button id="btn-sc-A" onclick="UI.setActiveScenario('A')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all">
-          Kịch bản A (Hiện tại)
-        </button>
-        <button id="btn-sc-B" onclick="UI.setActiveScenario('B')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all">
-          Kịch bản B (Tối ưu)
-        </button>
-      </div>
+      <!-- Dynamic Scenario Manager Bar (Desktop) -->
+      <div id="scenario-bar-desktop" class="hidden md:flex items-center gap-1.5 min-w-0"></div>
 
       <!-- Actions -->
       <div class="flex items-center gap-2">
-        <button onclick="UI.openDeviceModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors">
+        <button id="btn-add-device-top" onclick="UI.openDeviceModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors">
           <span>+ Thêm thiết bị</span>
         </button>
         <button id="theme-btn" onclick="UI.toggleTheme()" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors" title="Đổi giao diện Sáng/Tối" aria-label="Đổi giao diện">
@@ -102,7 +95,7 @@
           🔌 Danh sách thiết bị
         </button>
         <button data-tab="compare" onclick="UI.setTab('compare')" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors">
-          ⚖️ So sánh A/B & Solar ROI
+          ⚖️ So sánh kịch bản & Solar ROI
         </button>
         <button data-tab="tariff" onclick="UI.setTab('tariff')" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors">
           📊 Biểu giá & Dữ liệu
@@ -110,10 +103,7 @@
       </nav>
 
       <!-- Mobile Scenario Switcher -->
-      <div class="flex md:hidden items-center gap-1 py-1.5 flex-shrink-0">
-        <button id="btn-sc-A-m" onclick="UI.setActiveScenario('A')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold">KB A</button>
-        <button id="btn-sc-B-m" onclick="UI.setActiveScenario('B')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold">KB B</button>
-      </div>
+      <div id="scenario-bar-mobile" class="flex md:hidden items-center gap-1 py-1.5 flex-shrink-0"></div>
     </div>
   </header>
 
@@ -456,17 +446,17 @@
     })();
 
     /* ==========================================================================
-       3. DATA STORE (Kịch bản A/B, Thư viện thiết bị mẫu & LocalStorage)
+       3. DATA STORE (Zero Seed Data, Quản lý Kịch bản động & LocalStorage)
        ========================================================================== */
     const Store = (() => {
-      const STORAGE_KEY = 'ecovolt_studio_state_v2';
+      const STORAGE_KEY = 'ecovolt_studio_state_v3';
       const THEME_KEY = 'ecovolt_studio_theme';
 
-      function uid() {
-        return 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+      function uid(prefix = 'dev') {
+        return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
       }
 
-      // Thư viện 13 thiết bị gia dụng mẫu phổ biến tại Việt Nam
+      // Thư viện 13 thiết bị gia dụng mẫu phổ biến tại Việt Nam (chỉ thêm khi người dùng chủ động chọn)
       const PRESETS = [
         { name: 'Điều hòa thường 1.5HP', room: 'bedroom', watts: 1200, hours: 8, qty: 1, startHour: 22, continuous: false },
         { name: 'Điều hòa Inverter 1HP', room: 'bedroom', watts: 750, hours: 8, qty: 1, startHour: 22, continuous: false },
@@ -483,34 +473,8 @@
         { name: 'Sạc xe máy điện', room: 'utility', watts: 400, hours: 4, qty: 1, startHour: 22, continuous: false }
       ];
 
+      // Không có dữ liệu mẫu ban đầu khi tải trang lần đầu (Zero Seed Data)
       function createDefaultState() {
-        const baseDevices = [
-          { id: uid(), name: 'Điều hòa thường 1.5HP', room: 'bedroom', watts: 1200, hours: 8, qty: 1, startHour: 22, continuous: false, enabled: true },
-          { id: uid(), name: 'Tủ lạnh Inverter 300L', room: 'kitchen', watts: 110, hours: 14, qty: 1, startHour: 0, continuous: true, enabled: true },
-          { id: uid(), name: 'Bếp từ đôi', room: 'kitchen', watts: 2000, hours: 1.5, qty: 1, startHour: 18, continuous: false, enabled: true },
-          { id: uid(), name: 'Nồi cơm điện', room: 'kitchen', watts: 700, hours: 1.5, qty: 1, startHour: 17, continuous: false, enabled: true },
-          { id: uid(), name: 'Bình nóng lạnh 20L', room: 'bathroom', watts: 2500, hours: 1.5, qty: 1, startHour: 19, continuous: false, enabled: true },
-          { id: uid(), name: 'TV LED 55 inch', room: 'living', watts: 120, hours: 4, qty: 1, startHour: 19, continuous: false, enabled: true },
-          { id: uid(), name: 'Đèn huỳnh quang / Compact', room: 'living', watts: 36, hours: 6, qty: 4, startHour: 18, continuous: false, enabled: true },
-          { id: uid(), name: 'Quạt đứng', room: 'living', watts: 55, hours: 8, qty: 2, startHour: 12, continuous: false, enabled: true },
-          { id: uid(), name: 'Máy giặt cửa trước', room: 'utility', watts: 500, hours: 1.5, qty: 1, startHour: 20, continuous: false, enabled: true },
-          { id: uid(), name: 'Router Wi-Fi', room: 'living', watts: 15, hours: 24, qty: 1, startHour: 0, continuous: true, enabled: true }
-        ];
-
-        const optimizedDevices = baseDevices.map(d => {
-          const copy = { ...d, id: uid() };
-          if (copy.name.includes('Điều hòa')) {
-            copy.name = 'Điều hòa Inverter 1.5HP';
-            copy.watts = 800;
-          } else if (copy.name.includes('Đèn')) {
-            copy.name = 'Đèn LED tiết kiệm điện';
-            copy.watts = 14;
-          } else if (copy.name.includes('Bình nóng lạnh')) {
-            copy.hours = 1.0;
-          }
-          return copy;
-        });
-
         return {
           tariff: {
             mode: 'tiered',
@@ -521,19 +485,59 @@
             daysPerMonth: 30,
             tiers: JSON.parse(JSON.stringify(TariffEngine.DEFAULT_TIERS))
           },
-          scenarios: {
-            A: {
-              name: 'Kịch bản A (Hiện tại)',
-              devices: baseDevices,
-              solar: { enabled: false, kwp: 3, investCostVnd: 42000000 }
-            },
-            B: {
-              name: 'Kịch bản B (Tối ưu)',
-              devices: optimizedDevices,
-              solar: { enabled: false, kwp: 3, investCostVnd: 42000000 }
-            }
-          }
+          scenarios: []
         };
+      }
+
+      function normalizeState(parsed) {
+        const def = createDefaultState();
+        if (!parsed || typeof parsed !== 'object') return def;
+
+        // Hỗ trợ cả cấu trúc mảng mới lẫn file sao lưu cũ dạng { A, B }
+        let scenarios = [];
+        if (Array.isArray(parsed.scenarios)) {
+          scenarios = parsed.scenarios.map(sc => ({
+            id: sc.id || uid('sc'),
+            name: String(sc.name || 'Kịch bản không tên'),
+            desc: String(sc.desc || ''),
+            devices: Array.isArray(sc.devices) ? sc.devices : [],
+            solar: {
+              enabled: !!sc.solar?.enabled,
+              kwp: Number(sc.solar?.kwp) || 3,
+              investCostVnd: Number(sc.solar?.investCostVnd) || 42000000
+            }
+          }));
+        } else if (parsed.scenarios && typeof parsed.scenarios === 'object') {
+          Object.values(parsed.scenarios).forEach(sc => {
+            if (sc && Array.isArray(sc.devices)) {
+              scenarios.push({
+                id: sc.id || uid('sc'),
+                name: String(sc.name || 'Kịch bản'),
+                desc: String(sc.desc || ''),
+                devices: sc.devices,
+                solar: {
+                  enabled: !!sc.solar?.enabled,
+                  kwp: Number(sc.solar?.kwp) || 3,
+                  investCostVnd: Number(sc.solar?.investCostVnd) || 42000000
+                }
+              });
+            }
+          });
+        }
+
+        const tariff = {
+          ...def.tariff,
+          ...(parsed.tariff || {}),
+          tiers: Array.isArray(parsed.tariff?.tiers) && parsed.tariff.tiers.length === 6
+            ? parsed.tariff.tiers.map((t, i) => ({
+                ...def.tariff.tiers[i],
+                ...t,
+                limit: i === 5 ? Infinity : (t.limit || def.tariff.tiers[i].limit)
+              }))
+            : def.tariff.tiers
+        };
+
+        return { tariff, scenarios };
       }
 
       let state = load();
@@ -542,23 +546,7 @@
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
           if (!raw) return createDefaultState();
-          const parsed = JSON.parse(raw);
-          if (!parsed || !parsed.scenarios || !parsed.scenarios.A || !parsed.scenarios.B) {
-            return createDefaultState();
-          }
-          const defTariff = createDefaultState().tariff;
-          parsed.tariff = {
-            ...defTariff,
-            ...(parsed.tariff || {}),
-            tiers: Array.isArray(parsed.tariff?.tiers) && parsed.tariff.tiers.length === 6
-              ? parsed.tariff.tiers.map((t, i) => ({
-                  ...defTariff.tiers[i],
-                  ...t,
-                  limit: i === 5 ? Infinity : (t.limit || defTariff.tiers[i].limit)
-                }))
-              : defTariff.tiers
-          };
-          return parsed;
+          return normalizeState(JSON.parse(raw));
         } catch (e) {
           console.error('Lỗi tải dữ liệu:', e);
           return createDefaultState();
@@ -574,18 +562,72 @@
       }
 
       function resetDefault() {
+        localStorage.removeItem(STORAGE_KEY);
         state = createDefaultState();
         save();
       }
 
-      function cloneAToB() {
-        state.scenarios.B.devices = state.scenarios.A.devices.map(d => ({ ...d, id: uid() }));
-        state.scenarios.B.solar = { ...state.scenarios.A.solar };
-        save();
+      function getScenario(id) {
+        return state.scenarios.find(s => s.id === id) || null;
       }
 
-      function toggleRoomDevices(scenarioKey, roomId) {
-        const sc = state.scenarios[scenarioKey];
+      function createScenario(name, desc = '') {
+        const sc = {
+          id: uid('sc'),
+          name: name.trim(),
+          desc: desc.trim(),
+          devices: [],
+          solar: { enabled: false, kwp: 3, investCostVnd: 42000000 }
+        };
+        state.scenarios.push(sc);
+        save();
+        return sc;
+      }
+
+      function updateScenario(id, name, desc = '') {
+        const sc = getScenario(id);
+        if (!sc) return null;
+        sc.name = name.trim();
+        sc.desc = desc.trim();
+        save();
+        return sc;
+      }
+
+      function deleteScenario(id) {
+        const idx = state.scenarios.findIndex(s => s.id === id);
+        if (idx === -1) return false;
+        state.scenarios.splice(idx, 1);
+        save();
+        return true;
+      }
+
+      function duplicateScenario(id, customName = null) {
+        const src = getScenario(id);
+        if (!src) return null;
+        const copy = {
+          id: uid('sc'),
+          name: (customName && customName.trim()) ? customName.trim() : `${src.name} (Bản sao)`,
+          desc: src.desc || '',
+          devices: src.devices.map(d => ({ ...d, id: uid('dev') })),
+          solar: { ...src.solar }
+        };
+        state.scenarios.push(copy);
+        save();
+        return copy;
+      }
+
+      function copyScenarioContent(fromId, toId) {
+        const src = getScenario(fromId);
+        const dst = getScenario(toId);
+        if (!src || !dst || fromId === toId) return false;
+        dst.devices = src.devices.map(d => ({ ...d, id: uid('dev') }));
+        dst.solar = { ...src.solar };
+        save();
+        return true;
+      }
+
+      function toggleRoomDevices(scenarioId, roomId) {
+        const sc = getScenario(scenarioId);
         if (!sc) return null;
         const roomDevs = sc.devices.filter(d => d.room === roomId);
         if (!roomDevs.length) return null;
@@ -596,44 +638,51 @@
         return nextState;
       }
 
-      function applySmartOptimizationToB(type) {
-        const scB = state.scenarios.B;
+      function applySmartOptimization(scenarioId, type) {
+        const sc = getScenario(scenarioId);
+        if (!sc) return false;
         if (type === 'inverter') {
-          scB.devices.forEach(d => {
+          sc.devices.forEach(d => {
             if (d.name.toLowerCase().includes('điều hòa')) {
               d.watts = Math.max(550, Math.round(d.watts * 0.68));
               if (!d.name.includes('Inverter')) d.name += ' (Inverter)';
             }
           });
         } else if (type === 'led') {
-          scB.devices.forEach(d => {
+          sc.devices.forEach(d => {
             if (d.name.toLowerCase().includes('đèn')) {
               d.watts = Math.max(9, Math.round(d.watts * 0.45));
               d.name = 'Đèn LED siêu tiết kiệm';
             }
           });
         } else if (type === 'heater') {
-          scB.devices.forEach(d => {
+          sc.devices.forEach(d => {
             if (d.name.toLowerCase().includes('nóng lạnh')) {
               d.hours = Math.max(0.5, Math.round((d.hours * 0.65) * 2) / 2);
             }
           });
         } else if (type === 'solar') {
-          scB.solar = { enabled: true, kwp: 3, investCostVnd: 42000000 };
+          sc.solar = { enabled: true, kwp: 3, investCostVnd: 42000000 };
         }
         save();
+        return true;
       }
 
       return {
         PRESETS,
         uid,
         getState: () => state,
-        setState: (newState) => { state = newState; save(); },
+        setState: (newState) => { state = normalizeState(newState); save(); },
         save,
         resetDefault,
-        cloneAToB,
+        getScenario,
+        createScenario,
+        updateScenario,
+        deleteScenario,
+        duplicateScenario,
+        copyScenarioContent,
         toggleRoomDevices,
-        applySmartOptimizationToB,
+        applySmartOptimization,
         getTheme: () => localStorage.getItem(THEME_KEY) || 'light',
         setTheme: (t) => localStorage.setItem(THEME_KEY, t)
       };
@@ -909,9 +958,9 @@
       }
 
       /**
-       * Vẽ biểu đồ cột so sánh tổng chi phí Kịch bản A vs Kịch bản B
+       * Vẽ biểu đồ cột so sánh tổng chi phí giữa 2 kịch bản
        */
-      function renderCompareBarSVG(simA, simB) {
+      function renderCompareBarSVG(simA, simB, nameA = 'Kịch bản A', nameB = 'Kịch bản B') {
         const maxCost = Math.max(simA.bill.total, simB.bill.total, 100000);
         const wA = Math.max(6, Math.round((simA.bill.total / maxCost) * 100));
         const wB = Math.max(6, Math.round((simB.bill.total / maxCost) * 100));
@@ -919,18 +968,18 @@
         return `
           <div class="space-y-4">
             <div>
-              <div class="flex justify-between text-xs font-bold mb-1">
-                <span class="text-slate-600 dark:text-slate-300">Kịch bản A (Hiện tại)</span>
-                <span>${fmtVnd(simA.bill.total)}</span>
+              <div class="flex justify-between text-xs font-bold mb-1 gap-2">
+                <span class="text-slate-600 dark:text-slate-300 truncate">${escapeHTML(nameA)}</span>
+                <span class="flex-shrink-0">${fmtVnd(simA.bill.total)}</span>
               </div>
               <div class="w-full h-5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                 <div class="h-full rounded-full bg-slate-500 transition-all duration-300" style="width:${wA}%"></div>
               </div>
             </div>
             <div>
-              <div class="flex justify-between text-xs font-bold mb-1">
-                <span class="text-emerald-600 dark:text-emerald-400">Kịch bản B (Tối ưu)</span>
-                <span class="text-emerald-600 dark:text-emerald-400">${fmtVnd(simB.bill.total)}</span>
+              <div class="flex justify-between text-xs font-bold mb-1 gap-2">
+                <span class="text-emerald-600 dark:text-emerald-400 truncate">${escapeHTML(nameB)}</span>
+                <span class="text-emerald-600 dark:text-emerald-400 flex-shrink-0">${fmtVnd(simB.bill.total)}</span>
               </div>
               <div class="w-full h-5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                 <div class="h-full rounded-full bg-emerald-500 transition-all duration-300" style="width:${wB}%"></div>
@@ -964,11 +1013,13 @@
     }
 
     /* ==========================================================================
-       6. UI CONTROLLER (Tabs, Modals, Real-time Reactive Updates)
+       6. UI CONTROLLER (Tabs, Modals, CRUD Kịch bản & Thiết bị)
        ========================================================================== */
     const UI = (() => {
       let currentTab = 'overview';
-      let activeScenarioKey = 'A';
+      let activeScenarioId = null;
+      let compareIdA = null;
+      let compareIdB = null;
       let selectedRoom = null; // null = tất cả các phòng
       let lastActiveSim = null;
 
@@ -979,6 +1030,26 @@
           e.target.value = '';
         });
         render();
+      }
+
+      function syncScenarioIds() {
+        const list = Store.getState().scenarios;
+        if (list.length === 0) {
+          activeScenarioId = null;
+          compareIdA = null;
+          compareIdB = null;
+          return;
+        }
+        if (!list.some(s => s.id === activeScenarioId)) {
+          activeScenarioId = list[0].id;
+        }
+        if (!list.some(s => s.id === compareIdA)) {
+          compareIdA = list[0].id;
+        }
+        if (!list.some(s => s.id === compareIdB) || compareIdB === compareIdA) {
+          const other = list.find(s => s.id !== compareIdA);
+          compareIdB = other ? other.id : null;
+        }
       }
 
       function applyTheme(theme) {
@@ -999,8 +1070,15 @@
         render();
       }
 
-      function setActiveScenario(key) {
-        activeScenarioKey = key;
+      function setActiveScenario(id) {
+        activeScenarioId = id;
+        selectedRoom = null;
+        render();
+      }
+
+      function setCompareScenario(slot, id) {
+        if (slot === 'A') compareIdA = id;
+        else compareIdB = id;
         render();
       }
 
@@ -1017,21 +1095,53 @@
             : 'tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800';
         });
 
-        ['A', 'B'].forEach(k => {
-          const active = activeScenarioKey === k;
-          const desk = document.getElementById(`btn-sc-${k}`);
-          const mob = document.getElementById(`btn-sc-${k}-m`);
-          if (desk) {
-            desk.className = active
-              ? 'px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-300 shadow-sm'
-              : 'px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all text-slate-500 hover:text-slate-700 dark:hover:text-slate-200';
+        const list = Store.getState().scenarios;
+        const deskBar = document.getElementById('scenario-bar-desktop');
+        const mobBar = document.getElementById('scenario-bar-mobile');
+        const addDevBtn = document.getElementById('btn-add-device-top');
+
+        if (addDevBtn) {
+          if (list.length === 0) {
+            addDevBtn.innerHTML = '<span>+ Tạo kịch bản</span>';
+            addDevBtn.setAttribute('onclick', 'UI.openScenarioModal()');
+          } else {
+            addDevBtn.innerHTML = '<span>+ Thêm thiết bị</span>';
+            addDevBtn.setAttribute('onclick', 'UI.openDeviceModal()');
           }
-          if (mob) {
-            mob.className = active
-              ? 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white'
-              : 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-500';
+        }
+
+        if (deskBar) {
+          if (list.length === 0) {
+            deskBar.innerHTML = `<span class="text-xs text-slate-400 italic px-2">Chưa có kịch bản nào</span>`;
+          } else {
+            deskBar.innerHTML = `
+              <div class="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700 gap-1">
+                <select onchange="UI.setActiveScenario(this.value)" class="bg-transparent text-xs font-bold px-2 py-1 rounded-lg outline-none max-w-[200px] truncate cursor-pointer">
+                  ${list.map(s => `<option value="${s.id}" ${s.id === activeScenarioId ? 'selected' : ''} class="bg-white dark:bg-slate-900">${escapeHTML(s.name)} (${s.devices.length})</option>`).join('')}
+                </select>
+                <button onclick="UI.openScenarioModal()" title="Tạo kịch bản mới" class="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">+</button>
+                <button onclick="UI.openScenarioModal('${activeScenarioId}')" title="Sửa tên/mô tả kịch bản" class="px-2 py-1 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-xs">✏️</button>
+                <button onclick="UI.duplicateActiveScenario()" title="Nhân bản kịch bản này" class="px-2 py-1 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-xs">📋</button>
+                <button onclick="UI.openDeleteScenarioModal('${activeScenarioId}')" title="Xóa kịch bản này" class="px-2 py-1 rounded-lg hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-600 text-xs">🗑</button>
+              </div>
+            `;
           }
-        });
+        }
+
+        if (mobBar) {
+          if (list.length === 0) {
+            mobBar.innerHTML = `<button onclick="UI.openScenarioModal()" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white">+ Kịch bản</button>`;
+          } else {
+            mobBar.innerHTML = `
+              <select onchange="UI.setActiveScenario(this.value)" class="px-2 py-1.5 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 max-w-[125px]">
+                ${list.map(s => `<option value="${s.id}" ${s.id === activeScenarioId ? 'selected' : ''}>${escapeHTML(s.name)}</option>`).join('')}
+              </select>
+              <button onclick="UI.openScenarioModal()" class="px-2 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white" title="Tạo kịch bản">+</button>
+              <button onclick="UI.openScenarioModal('${activeScenarioId}')" class="px-2 py-1.5 rounded-lg text-xs bg-slate-100 dark:bg-slate-800" title="Sửa kịch bản">✏️</button>
+              <button onclick="UI.openDeleteScenarioModal('${activeScenarioId}')" class="px-2 py-1.5 rounded-lg text-xs bg-rose-50 dark:bg-rose-500/15 text-rose-600" title="Xóa kịch bản">🗑</button>
+            `;
+          }
+        }
       }
 
       function toast(msg, type = 'info') {
@@ -1064,25 +1174,44 @@
         overlay.classList.remove('flex');
       }
 
+      function renderEmptyScenariosState() {
+        return `
+          <div class="bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-10 text-center max-w-xl mx-auto my-6 shadow-sm">
+            <div class="text-5xl mb-3">⚡</div>
+            <h2 class="text-xl font-extrabold mb-2">Chưa có kịch bản tiêu thụ điện nào</h2>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mb-6">
+              Dữ liệu được lưu hoàn toàn cục bộ trên trình duyệt của bạn. Hãy tạo kịch bản đầu tiên để bắt đầu thêm thiết bị, xem sơ đồ nhà, tính hóa đơn bậc thang và so sánh phương án tiết kiệm.
+            </p>
+            <div class="flex flex-wrap items-center justify-center gap-3">
+              <button onclick="UI.openScenarioModal()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm transition-colors">
+                + Tạo kịch bản đầu tiên
+              </button>
+              <button onclick="document.getElementById('json-import-input').click()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-sm font-semibold transition-colors">
+                ⬆ Nhập từ file JSON
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
       function render() {
+        syncScenarioIds();
         updateNavStyles();
         hideChartTooltip();
         const root = document.getElementById('app-root');
         const state = Store.getState();
-        const simA = SimulationEngine.simulateScenario(state.scenarios.A, state.tariff);
-        const simB = SimulationEngine.simulateScenario(state.scenarios.B, state.tariff);
-        const activeSim = activeScenarioKey === 'A' ? simA : simB;
-        const activeSc = state.scenarios[activeScenarioKey];
+        const activeSc = activeScenarioId ? Store.getScenario(activeScenarioId) : null;
+        const activeSim = activeSc ? SimulationEngine.simulateScenario(activeSc, state.tariff) : null;
         lastActiveSim = activeSim;
 
         if (currentTab === 'overview') {
-          root.innerHTML = renderOverviewTab(activeSc, activeSim, state.tariff);
+          root.innerHTML = activeSc ? renderOverviewTab(activeSc, activeSim, state.tariff) : renderEmptyScenariosState();
         } else if (currentTab === 'devices') {
-          root.innerHTML = renderDevicesTab(activeSc, activeSim);
+          root.innerHTML = activeSc ? renderDevicesTab(activeSc, activeSim) : renderEmptyScenariosState();
         } else if (currentTab === 'compare') {
-          root.innerHTML = renderCompareTab(state, simA, simB);
+          root.innerHTML = renderCompareTab(state);
         } else if (currentTab === 'tariff') {
-          root.innerHTML = renderTariffTab(state, activeSim);
+          root.innerHTML = renderTariffTab(state, activeSc, activeSim);
         }
       }
 
@@ -1169,16 +1298,28 @@
                 </div>
               </div>
               <div class="space-y-3 overflow-y-auto max-h-[340px] pr-1 flex-1">
-                ${filteredDevices.length === 0 ? `<div class="text-sm text-slate-400 text-center py-10">Chưa có thiết bị nào trong phòng này.</div>` : filteredDevices.map(d => `
+                ${filteredDevices.length === 0 ? `
+                  <div class="text-sm text-slate-400 text-center py-8 space-y-3">
+                    <div>Chưa có thiết bị nào${selectedRoom ? ' trong phòng này' : ' trong kịch bản này'}.</div>
+                    <div class="flex justify-center gap-2 flex-wrap">
+                      <button onclick="UI.openDeviceModal()" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">+ Thêm thiết bị</button>
+                      <button onclick="UI.openPresetModal()" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold">📦 Chọn từ mẫu</button>
+                    </div>
+                  </div>
+                ` : filteredDevices.map(d => `
                   <div class="p-3 rounded-xl border ${d.enabled ? 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40' : 'border-slate-200/60 dark:border-slate-800 opacity-60'} transition-all">
                     <div class="flex items-center justify-between gap-2">
                       <div class="min-w-0">
                         <div class="font-semibold text-sm truncate">${escapeHTML(d.name)}</div>
                         <div class="text-xs text-slate-500">${d.watts}W × ${d.qty} • <strong>${d.monthlyKwh} kWh/tháng</strong></div>
                       </div>
-                      <button onclick="UI.toggleDevice('${d.id}')" class="px-2.5 py-1 rounded-lg text-xs font-bold flex-shrink-0 ${d.enabled ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'}">
-                        ${d.enabled ? 'Đang bật' : 'Đang tắt'}
-                      </button>
+                      <div class="flex items-center gap-1 flex-shrink-0">
+                        <button onclick="UI.openDeviceModal('${d.id}')" title="Sửa thiết bị" class="p-1 rounded-lg text-xs hover:bg-slate-200 dark:hover:bg-slate-700">✏️</button>
+                        <button onclick="UI.deleteDevice('${d.id}')" title="Xóa thiết bị" class="p-1 rounded-lg text-xs text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/15">🗑</button>
+                        <button onclick="UI.toggleDevice('${d.id}')" class="px-2.5 py-1 rounded-lg text-xs font-bold ${d.enabled ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'}">
+                          ${d.enabled ? 'Bật' : 'Tắt'}
+                        </button>
+                      </div>
                     </div>
                     ${d.enabled ? `
                       <div class="mt-2.5 flex items-center gap-3 text-xs">
@@ -1229,97 +1370,157 @@
             <div class="flex items-center justify-between flex-wrap gap-3 mb-4">
               <div>
                 <h2 class="font-bold text-lg">Danh sách thiết bị — ${escapeHTML(sc.name)}</h2>
-                <p class="text-xs text-slate-500">Kéo thanh trượt số giờ hoặc chỉnh sửa công suất để xem hóa đơn cập nhật ngay lập tức.</p>
+                <p class="text-xs text-slate-500">${sc.desc ? escapeHTML(sc.desc) + ' • ' : ''}Kéo thanh trượt số giờ hoặc chỉnh sửa công suất để xem hóa đơn cập nhật ngay lập tức.</p>
               </div>
               <div class="flex items-center gap-2 flex-wrap">
+                <button onclick="UI.openScenarioModal('${sc.id}')" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold">✏️ Sửa kịch bản</button>
                 <button onclick="UI.openPresetModal()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold">📦 Thêm từ thư viện mẫu</button>
                 <button onclick="UI.openDeviceModal()" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">+ Tạo thiết bị mới</button>
               </div>
             </div>
 
-            <div class="overflow-x-auto">
-              <table class="w-full text-left border-collapse text-sm">
-                <thead>
-                  <tr class="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500">
-                    <th class="py-3 px-2">Trạng thái</th>
-                    <th class="py-3 px-2">Thiết bị & Phòng</th>
-                    <th class="py-3 px-2">Công suất (W)</th>
-                    <th class="py-3 px-2">Giờ/ngày</th>
-                    <th class="py-3 px-2">Khung giờ</th>
-                    <th class="py-3 px-2 text-right">kWh/tháng</th>
-                    <th class="py-3 px-2 text-right">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80">
-                  ${sim.deviceStats.map(d => {
-                    const r = SimulationEngine.ROOMS[d.room] || SimulationEngine.ROOMS.living;
-                    return `
-                      <tr class="${d.enabled ? '' : 'opacity-50'}">
-                        <td class="py-3 px-2">
-                          <button onclick="UI.toggleDevice('${d.id}')" class="px-2.5 py-1 rounded-lg text-xs font-bold ${d.enabled ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-slate-200 text-slate-600 dark:bg-slate-800'}">
-                            ${d.enabled ? 'BẬT' : 'TẮT'}
-                          </button>
-                        </td>
-                        <td class="py-3 px-2">
-                          <div class="font-semibold">${escapeHTML(d.name)} <span class="text-xs text-slate-400">×${d.qty}</span></div>
-                          <div class="text-xs text-slate-500">${r.icon} ${r.name}</div>
-                        </td>
-                        <td class="py-3 px-2 font-mono font-semibold">${d.watts} W</td>
-                        <td class="py-3 px-2 min-w-[140px]">
-                          <div class="flex items-center gap-2">
-                            <input type="range" min="0.5" max="24" step="0.5" value="${d.hours}" oninput="UI.updateDeviceHours('${d.id}', this.value)" class="w-24 h-1.5" />
-                            <span class="text-xs font-bold w-10">${d.hours}h</span>
-                          </div>
-                        </td>
-                        <td class="py-3 px-2 text-xs text-slate-500">
-                          ${d.continuous ? 'Đều 24/24' : `Từ ${String(d.startHour).padStart(2, '0')}:00`}
-                        </td>
-                        <td class="py-3 px-2 text-right font-bold text-emerald-600 dark:text-emerald-400">${d.monthlyKwh}</td>
-                        <td class="py-3 px-2 text-right whitespace-nowrap">
-                          <button onclick="UI.openDeviceModal('${d.id}')" class="px-2 py-1 rounded-lg text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800">✏️</button>
-                          <button onclick="UI.deleteDevice('${d.id}')" class="px-2 py-1 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10">🗑</button>
-                        </td>
-                      </tr>
-                    `;
-                  }).join('')}
-                </tbody>
-              </table>
-            </div>
+            ${sim.deviceStats.length === 0 ? `
+              <div class="text-center py-12 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl space-y-3">
+                <div class="text-3xl">🔌</div>
+                <div class="font-bold text-sm">Kịch bản này chưa có thiết bị nào</div>
+                <p class="text-xs text-slate-500">Thêm thiết bị thủ công hoặc chọn nhanh từ thư viện 13 thiết bị gia dụng phổ biến.</p>
+                <div class="flex justify-center gap-2 pt-1">
+                  <button onclick="UI.openDeviceModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">+ Tạo thiết bị mới</button>
+                  <button onclick="UI.openPresetModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">📦 Thêm từ thư viện mẫu</button>
+                </div>
+              </div>
+            ` : `
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr class="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500">
+                      <th class="py-3 px-2">Trạng thái</th>
+                      <th class="py-3 px-2">Thiết bị & Phòng</th>
+                      <th class="py-3 px-2">Công suất (W)</th>
+                      <th class="py-3 px-2">Giờ/ngày</th>
+                      <th class="py-3 px-2">Khung giờ</th>
+                      <th class="py-3 px-2 text-right">kWh/tháng</th>
+                      <th class="py-3 px-2 text-right">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80">
+                    ${sim.deviceStats.map(d => {
+                      const r = SimulationEngine.ROOMS[d.room] || SimulationEngine.ROOMS.living;
+                      return `
+                        <tr class="${d.enabled ? '' : 'opacity-50'}">
+                          <td class="py-3 px-2">
+                            <button onclick="UI.toggleDevice('${d.id}')" class="px-2.5 py-1 rounded-lg text-xs font-bold ${d.enabled ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-slate-200 text-slate-600 dark:bg-slate-800'}">
+                              ${d.enabled ? 'BẬT' : 'TẮT'}
+                            </button>
+                          </td>
+                          <td class="py-3 px-2">
+                            <div class="font-semibold">${escapeHTML(d.name)} <span class="text-xs text-slate-400">×${d.qty}</span></div>
+                            <div class="text-xs text-slate-500">${r.icon} ${r.name}</div>
+                          </td>
+                          <td class="py-3 px-2 font-mono font-semibold">${d.watts} W</td>
+                          <td class="py-3 px-2 min-w-[140px]">
+                            <div class="flex items-center gap-2">
+                              <input type="range" min="0.5" max="24" step="0.5" value="${d.hours}" oninput="UI.updateDeviceHours('${d.id}', this.value)" class="w-24 h-1.5" />
+                              <span class="text-xs font-bold w-10">${d.hours}h</span>
+                            </div>
+                          </td>
+                          <td class="py-3 px-2 text-xs text-slate-500">
+                            ${d.continuous ? 'Đều 24/24' : `Từ ${String(d.startHour).padStart(2, '0')}:00`}
+                          </td>
+                          <td class="py-3 px-2 text-right font-bold text-emerald-600 dark:text-emerald-400">${d.monthlyKwh}</td>
+                          <td class="py-3 px-2 text-right whitespace-nowrap">
+                            <button onclick="UI.openDeviceModal('${d.id}')" class="px-2 py-1 rounded-lg text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800" title="Sửa">✏️</button>
+                            <button onclick="UI.deleteDevice('${d.id}')" class="px-2 py-1 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10" title="Xóa">🗑</button>
+                          </td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            `}
           </div>
         `;
       }
 
       /* ------------------------------------------------------------------------
-         TAB 3: SO SÁNH KỊCH BẢN A/B & ĐIỆN MẶT TRỜI (SOLAR ROI)
+         TAB 3: SO SÁNH 2 KỊCH BẢN BẤT KỲ & ĐIỆN MẶT TRỜI (SOLAR ROI)
          ------------------------------------------------------------------------ */
-      function renderCompareTab(state, simA, simB) {
+      function renderCompareTab(state) {
+        const list = state.scenarios;
+        if (list.length < 2) {
+          return `
+            <div class="bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-10 text-center max-w-xl mx-auto my-6 shadow-sm">
+              <div class="text-5xl mb-3">⚖️</div>
+              <h2 class="text-xl font-extrabold mb-2">Cần ít nhất 2 kịch bản để so sánh</h2>
+              <p class="text-sm text-slate-500 dark:text-slate-400 mb-6">
+                Hiện tại bạn đang có <strong>${list.length}</strong> kịch bản. Hãy tạo thêm kịch bản mới hoặc nhân bản kịch bản hiện có để so sánh chi phí, phụ tải 24h và Solar ROI.
+              </p>
+              <div class="flex flex-wrap items-center justify-center gap-3">
+                <button onclick="UI.openScenarioModal()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">
+                  + Tạo kịch bản mới
+                </button>
+                ${list.length === 1 ? `
+                  <button onclick="UI.duplicateActiveScenario()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-sm font-bold">
+                    📋 Nhân bản "${escapeHTML(list[0].name)}" để so sánh
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+          `;
+        }
+
+        const scA = Store.getScenario(compareIdA) || list[0];
+        const scB = Store.getScenario(compareIdB) || list.find(s => s.id !== scA.id) || list[1];
+        const simA = SimulationEngine.simulateScenario(scA, state.tariff);
+        const simB = SimulationEngine.simulateScenario(scB, state.tariff);
+
         const diffMoney = simA.bill.total - simB.bill.total;
         const diffKwh = Math.round((simA.netMonthlyKwh - simB.netMonthlyKwh) * 10) / 10;
         const diffCo2 = Math.round((simA.co2MonthlyKg - simB.co2MonthlyKg) * 10) / 10;
         const yearlySavings = diffMoney * 12;
 
-        const solarB = state.scenarios.B.solar || { enabled: false, kwp: 3, investCostVnd: 42000000 };
+        const solarB = scB.solar || { enabled: false, kwp: 3, investCostVnd: 42000000 };
         const solarMonthlySavingMoney = simB.grossBill.total - simB.bill.total;
         const roiMonths = (solarB.enabled && solarMonthlySavingMoney > 0 && solarB.investCostVnd > 0)
           ? Math.ceil(solarB.investCostVnd / solarMonthlySavingMoney)
           : null;
 
         return `
+          <!-- Bộ chọn 2 kịch bản để so sánh -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
+              <div class="flex-1">
+                <label class="block text-[11px] font-bold uppercase text-slate-400 mb-1">Kịch bản gốc (A)</label>
+                <select onchange="UI.setCompareScenario('A', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold">
+                  ${list.map(s => `<option value="${s.id}" ${s.id === scA.id ? 'selected' : ''}>${escapeHTML(s.name)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="hidden sm:flex items-center justify-center pt-4 text-slate-400 font-bold">VS</div>
+              <div class="flex-1">
+                <label class="block text-[11px] font-bold uppercase text-emerald-600 dark:text-emerald-400 mb-1">Kịch bản đối chiếu (B)</label>
+                <select onchange="UI.setCompareScenario('B', this.value)" class="w-full px-3 py-2 rounded-xl border border-emerald-400 dark:border-emerald-500/50 bg-emerald-50/40 dark:bg-emerald-500/10 text-xs font-bold">
+                  ${list.map(s => `<option value="${s.id}" ${s.id === scB.id ? 'selected' : ''}>${escapeHTML(s.name)}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <button onclick="UI.copyCompareAToB()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold sm:mt-4 flex-shrink-0">
+              📋 Chép thiết bị A → B
+            </button>
+          </div>
+
           <!-- Banner Kết Quả Tiết Kiệm -->
           <div class="rounded-2xl p-6 bg-gradient-to-r ${diffMoney >= 0 ? 'from-emerald-600 to-teal-600' : 'from-amber-600 to-orange-600'} text-white shadow-md">
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
-                <div class="text-xs uppercase font-bold tracking-wider opacity-85">So sánh Kịch bản B so với Kịch bản A</div>
+                <div class="text-xs uppercase font-bold tracking-wider opacity-85">So sánh "${escapeHTML(scB.name)}" so với "${escapeHTML(scA.name)}"</div>
                 <div class="text-2xl sm:text-3xl font-extrabold mt-1">
                   ${diffMoney >= 0 ? `Tiết kiệm ${fmtVnd(diffMoney)} / tháng` : `Tăng thêm ${fmtVnd(Math.abs(diffMoney))} / tháng`}
                 </div>
                 <div class="text-sm opacity-90 mt-1">
-                  Tương đương <strong>${fmtVnd(Math.abs(yearlySavings))}/năm</strong> • Giảm <strong>${diffKwh} kWh</strong> và <strong>${diffCo2} kg CO₂</strong> mỗi tháng.
+                  Tương đương <strong>${fmtVnd(Math.abs(yearlySavings))}/năm</strong> • Chênh lệch <strong>${diffKwh} kWh</strong> và <strong>${diffCo2} kg CO₂</strong> mỗi tháng.
                 </div>
               </div>
-              <button onclick="UI.cloneAToB()" class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-xs text-sm font-bold border border-white/25 transition-colors self-start md:self-center">
-                📋 Nhân bản Kịch bản A → B
-              </button>
             </div>
           </div>
 
@@ -1327,16 +1528,16 @@
             <!-- Biểu đồ so sánh & Bảng đối chiếu -->
             <div class="lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
               <h2 class="font-bold text-base">Đối chiếu chi phí hàng tháng</h2>
-              ${Visuals.renderCompareBarSVG(simA, simB)}
+              ${Visuals.renderCompareBarSVG(simA, simB, scA.name, scB.name)}
               <div class="grid grid-cols-2 gap-3 text-xs pt-2 border-t border-slate-100 dark:border-slate-800">
                 <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-                  <div class="font-bold text-slate-500 mb-1">KỊCH BẢN A</div>
+                  <div class="font-bold text-slate-500 mb-1 truncate">${escapeHTML(scA.name)}</div>
                   <div>Điện lưới: <strong>${simA.netMonthlyKwh} kWh</strong></div>
                   <div>Mức giá: <strong>${simA.bill.mode === 'flat' ? 'Cố định' : `Bậc ${simA.bill.highestTier}`}</strong></div>
                   <div>Hóa đơn: <strong>${fmtVnd(simA.bill.total)}</strong></div>
                 </div>
                 <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200/60 dark:border-emerald-500/20">
-                  <div class="font-bold text-emerald-700 dark:text-emerald-400 mb-1">KỊCH BẢN B</div>
+                  <div class="font-bold text-emerald-700 dark:text-emerald-400 mb-1 truncate">${escapeHTML(scB.name)}</div>
                   <div>Điện lưới: <strong>${simB.netMonthlyKwh} kWh</strong></div>
                   <div>Mức giá: <strong>${simB.bill.mode === 'flat' ? 'Cố định' : `Bậc ${simB.bill.highestTier}`}</strong></div>
                   <div>Hóa đơn: <strong class="text-emerald-600 dark:text-emerald-400">${fmtVnd(simB.bill.total)}</strong></div>
@@ -1347,23 +1548,23 @@
             <!-- Gợi ý tối ưu 1 chạm & Cấu hình Điện mặt trời áp mái (Solar ROI) -->
             <div class="lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
               <div>
-                <h2 class="font-bold text-base">Áp dụng giải pháp tối ưu 1 chạm vào Kịch bản B</h2>
+                <h2 class="font-bold text-base">Áp dụng giải pháp tối ưu 1 chạm vào "${escapeHTML(scB.name)}"</h2>
                 <p class="text-xs text-slate-500">Thử nghiệm nhanh các phương án tiết kiệm điện phổ biến.</p>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button onclick="UI.applyOpt('inverter')" class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 text-left transition-colors">
+                <button onclick="UI.applyOpt('${scB.id}', 'inverter')" class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 text-left transition-colors">
                   <div class="font-bold text-xs">❄️ Đổi điều hòa Inverter</div>
                   <div class="text-[11px] text-slate-500">Giảm ~32% công suất tiêu thụ</div>
                 </button>
-                <button onclick="UI.applyOpt('led')" class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 text-left transition-colors">
+                <button onclick="UI.applyOpt('${scB.id}', 'led')" class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 text-left transition-colors">
                   <div class="font-bold text-xs">💡 Thay toàn bộ đèn LED</div>
                   <div class="text-[11px] text-slate-500">Giảm ~55% công suất chiếu sáng</div>
                 </button>
-                <button onclick="UI.applyOpt('heater')" class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 text-left transition-colors">
+                <button onclick="UI.applyOpt('${scB.id}', 'heater')" class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 text-left transition-colors">
                   <div class="font-bold text-xs">🚿 Tối ưu bình nóng lạnh</div>
                   <div class="text-[11px] text-slate-500">Giảm 35% thời gian đun dư thừa</div>
                 </button>
-                <button onclick="UI.applyOpt('solar')" class="p-3 rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50/50 dark:bg-amber-500/10 hover:border-amber-500 text-left transition-colors">
+                <button onclick="UI.applyOpt('${scB.id}', 'solar')" class="p-3 rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50/50 dark:bg-amber-500/10 hover:border-amber-500 text-left transition-colors">
                   <div class="font-bold text-xs text-amber-700 dark:text-amber-300">☀️ Bật Solar PV 3 kWp</div>
                   <div class="text-[11px] text-slate-500">Tự dùng ban ngày + Tính ROI</div>
                 </button>
@@ -1372,9 +1573,9 @@
               <!-- Solar PV Configuration & ROI -->
               <div class="p-4 rounded-xl bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/20 space-y-3">
                 <div class="flex items-center justify-between">
-                  <span class="font-bold text-sm text-amber-800 dark:text-amber-300">☀️ Điện mặt trời áp mái (Kịch bản B)</span>
+                  <span class="font-bold text-sm text-amber-800 dark:text-amber-300">☀️ Điện mặt trời áp mái (${escapeHTML(scB.name)})</span>
                   <label class="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
-                    <input type="checkbox" ${solarB.enabled ? 'checked' : ''} onchange="UI.toggleSolarB(this.checked)" class="w-4 h-4 accent-amber-500" />
+                    <input type="checkbox" ${solarB.enabled ? 'checked' : ''} onchange="UI.toggleSolar('${scB.id}', this.checked)" class="w-4 h-4 accent-amber-500" />
                     ${solarB.enabled ? 'Đang bật' : 'Đang tắt'}
                   </label>
                 </div>
@@ -1382,12 +1583,12 @@
                   <div class="grid grid-cols-2 gap-3 text-xs">
                     <div>
                       <label class="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Công suất lắp (kWp)</label>
-                      <input type="number" step="0.5" min="1" max="20" value="${solarB.kwp}" onchange="UI.updateSolarB('kwp', this.value)"
+                      <input type="number" step="0.5" min="1" max="20" value="${solarB.kwp}" onchange="UI.updateSolar('${scB.id}', 'kwp', this.value)"
                         class="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold" />
                     </div>
                     <div>
                       <label class="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Chi phí đầu tư (VNĐ)</label>
-                      <input type="number" step="1000000" min="5000000" value="${solarB.investCostVnd}" onchange="UI.updateSolarB('investCostVnd', this.value)"
+                      <input type="number" step="1000000" min="5000000" value="${solarB.investCostVnd}" onchange="UI.updateSolar('${scB.id}', 'investCostVnd', this.value)"
                         class="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold" />
                     </div>
                   </div>
@@ -1405,12 +1606,12 @@
             <div class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
               <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
                 <div>
-                  <h2 class="font-bold text-base">Biểu đồ phụ tải lưới 24h chồng lớp (A vs B)</h2>
-                  <p class="text-xs text-slate-500">So sánh trực tiếp công suất lấy từ lưới điện giữa Kịch bản A và Kịch bản B theo từng giờ.</p>
+                  <h2 class="font-bold text-base">Biểu đồ phụ tải lưới 24h chồng lớp</h2>
+                  <p class="text-xs text-slate-500">So sánh trực tiếp công suất lấy từ lưới điện giữa hai kịch bản theo từng giờ.</p>
                 </div>
                 <div class="flex items-center gap-3 text-xs font-semibold">
-                  <span class="flex items-center gap-1.5 text-slate-500"><span class="w-4 border-t-2 border-dashed border-slate-500"></span> Kịch bản A</span>
-                  <span class="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400"><span class="w-4 border-t-2 border-emerald-500"></span> Kịch bản B</span>
+                  <span class="flex items-center gap-1.5 text-slate-500"><span class="w-4 border-t-2 border-dashed border-slate-500"></span> ${escapeHTML(scA.name)}</span>
+                  <span class="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400"><span class="w-4 border-t-2 border-emerald-500"></span> ${escapeHTML(scB.name)}</span>
                 </div>
               </div>
               ${Visuals.renderCompareOverlay24hSVG(simA, simB)}
@@ -1447,8 +1648,11 @@
       /* ------------------------------------------------------------------------
          TAB 4: BIỂU GIÁ BẬC THANG EVN / GIÁ NHÀ TRỌ & QUẢN LÝ DỮ LIỆU
          ------------------------------------------------------------------------ */
-      function renderTariffTab(state, activeSim) {
+      function renderTariffTab(state, activeSc, activeSim) {
         const isFlat = state.tariff.mode === 'flat';
+        const previewBill = activeSim ? activeSim.bill : TariffEngine.calculateBill(0, state.tariff);
+        const previewTou = activeSim ? activeSim.touBill : { peakKwh: 0, normalKwh: 0, offPeakKwh: 0, total: 0 };
+
         return `
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <!-- Bảng cấu hình biểu giá & phân bổ chi tiết -->
@@ -1456,7 +1660,7 @@
               <div class="flex items-center justify-between flex-wrap gap-2 mb-4">
                 <div>
                   <h2 class="font-bold text-base">Cấu hình biểu giá & Chi tiết hóa đơn</h2>
-                  <p class="text-xs text-slate-500">Đang tính cho <strong>${escapeHTML(state.scenarios[activeScenarioKey].name)}</strong> (${activeSim.netMonthlyKwh} kWh/tháng).</p>
+                  <p class="text-xs text-slate-500">${activeSc ? `Đang tính cho <strong>${escapeHTML(activeSc.name)}</strong> (${activeSim.netMonthlyKwh} kWh/tháng).` : 'Chưa có kịch bản nào — bạn vẫn có thể tùy chỉnh sẵn biểu giá điện.'}</p>
                 </div>
                 <div class="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-xs font-bold">
                   <button onclick="UI.setTariffMode('tiered')" class="px-3 py-1.5 rounded-lg transition-all ${!isFlat ? 'bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-sm' : 'text-slate-500'}">Bậc thang EVN</button>
@@ -1497,7 +1701,7 @@
               `}
 
               <div class="space-y-3">
-                ${activeSim.bill.breakdown.map((b, idx) => {
+                ${previewBill.breakdown.map((b, idx) => {
                   const pct = b.limit === Infinity ? (b.used > 0 ? 100 : 0) : Math.min(100, Math.round((b.used / b.limit) * 100));
                   return `
                     <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
@@ -1524,10 +1728,10 @@
               </div>
 
               <div class="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 space-y-1 text-sm">
-                <div class="flex justify-between text-slate-500"><span>Tiền điện trước thuế:</span><span>${fmtVnd(activeSim.bill.subtotal)}</span></div>
-                <div class="flex justify-between text-slate-500"><span>Thuế GTGT (${activeSim.bill.vatPercent}%):</span><span>${fmtVnd(activeSim.bill.vat)}</span></div>
+                <div class="flex justify-between text-slate-500"><span>Tiền điện trước thuế:</span><span>${fmtVnd(previewBill.subtotal)}</span></div>
+                <div class="flex justify-between text-slate-500"><span>Thuế GTGT (${previewBill.vatPercent}%):</span><span>${fmtVnd(previewBill.vat)}</span></div>
                 <div class="flex justify-between font-extrabold text-base text-emerald-600 dark:text-emerald-400 pt-1">
-                  <span>Tổng cộng thanh toán:</span><span>${fmtVnd(activeSim.bill.total)}</span>
+                  <span>Tổng cộng thanh toán:</span><span>${fmtVnd(previewBill.total)}</span>
                 </div>
               </div>
             </div>
@@ -1540,33 +1744,33 @@
                 <div class="space-y-2 text-xs">
                   <div class="flex justify-between p-2.5 rounded-xl bg-rose-50 dark:bg-rose-500/10">
                     <span>🔴 Cao điểm (9h–11h, 17h–20h)</span>
-                    <strong>${activeSim.touBill.peakKwh} kWh</strong>
+                    <strong>${previewTou.peakKwh} kWh</strong>
                   </div>
                   <div class="flex justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
                     <span>⚪ Bình thường</span>
-                    <strong>${activeSim.touBill.normalKwh} kWh</strong>
+                    <strong>${previewTou.normalKwh} kWh</strong>
                   </div>
                   <div class="flex justify-between p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10">
                     <span>🟢 Thấp điểm (22h–04h)</span>
-                    <strong>${activeSim.touBill.offPeakKwh} kWh</strong>
+                    <strong>${previewTou.offPeakKwh} kWh</strong>
                   </div>
                   <div class="flex justify-between pt-2 border-t border-slate-200 dark:border-slate-800 text-sm font-bold">
                     <span>Tổng hóa đơn TOU (gồm VAT):</span>
-                    <span class="text-sky-600 dark:text-sky-400">${fmtVnd(activeSim.touBill.total)}</span>
+                    <span class="text-sky-600 dark:text-sky-400">${fmtVnd(previewTou.total)}</span>
                   </div>
                 </div>
               </div>
 
               <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-3">
                 <h2 class="font-bold text-base">Sao lưu & Quản lý dữ liệu cục bộ</h2>
-                <p class="text-xs text-slate-500">Toàn bộ thiết bị, kịch bản A/B và biểu giá được lưu tự động trên trình duyệt (localStorage).</p>
+                <p class="text-xs text-slate-500">Toàn bộ kịch bản, thiết bị và biểu giá được lưu tự động trên trình duyệt (localStorage).</p>
                 <div class="flex flex-wrap gap-2">
                   <button onclick="UI.exportJSON()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold">⬇ Xuất JSON</button>
                   <button onclick="document.getElementById('json-import-input').click()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold">⬆ Nhập JSON</button>
                 </div>
                 <div class="pt-3 border-t border-slate-200 dark:border-slate-800">
                   <button onclick="UI.openResetModal()" class="w-full px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/10 dark:hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold border border-rose-200 dark:border-rose-500/30">
-                    ↺ Khôi phục dữ liệu mặc định ban đầu
+                    🗑 Đặt lại toàn bộ dữ liệu (Xóa sạch)
                   </button>
                 </div>
               </div>
@@ -1576,10 +1780,96 @@
       }
 
       /* ------------------------------------------------------------------------
-         EVENT HANDLERS & CRUD ACTIONS
+         EVENT HANDLERS & CRUD ACTIONS (KỊCH BẢN & THIẾT BỊ)
          ------------------------------------------------------------------------ */
+      function openScenarioModal(scenarioId = null) {
+        const sc = scenarioId ? Store.getScenario(scenarioId) : null;
+        openModal(
+          sc ? 'Chỉnh sửa kịch bản' : 'Tạo kịch bản mới',
+          `
+            <div class="space-y-3 text-sm">
+              <div>
+                <label class="block text-xs font-bold mb-1">Tên kịch bản</label>
+                <input id="f-sc-name" type="text" value="${escapeHTML(sc?.name || '')}" placeholder="VD: Nhà hiện tại, Phương án Inverter..."
+                  class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold mb-1">Mô tả ngắn (tùy chọn)</label>
+                <textarea id="f-sc-desc" rows="2" placeholder="Ghi chú về kịch bản này..."
+                  class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">${escapeHTML(sc?.desc || '')}</textarea>
+              </div>
+            </div>
+          `,
+          `
+            <button onclick="UI.closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Hủy</button>
+            <button onclick="UI.saveScenario('${scenarioId || ''}')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">${sc ? 'Lưu thay đổi' : 'Tạo kịch bản'}</button>
+          `
+        );
+      }
+
+      function saveScenario(scenarioId) {
+        const name = document.getElementById('f-sc-name').value.trim();
+        const desc = document.getElementById('f-sc-desc').value.trim();
+        if (!name) return toast('Vui lòng nhập tên kịch bản!', 'warning');
+
+        if (scenarioId) {
+          Store.updateScenario(scenarioId, name, desc);
+          toast('Đã cập nhật kịch bản!', 'success');
+        } else {
+          const created = Store.createScenario(name, desc);
+          activeScenarioId = created.id;
+          if (!compareIdA) compareIdA = created.id;
+          else if (!compareIdB) compareIdB = created.id;
+          toast(`Đã tạo kịch bản "${created.name}"!`, 'success');
+        }
+        closeModal();
+        render();
+      }
+
+      function openDeleteScenarioModal(scenarioId) {
+        const sc = Store.getScenario(scenarioId);
+        if (!sc) return;
+        openModal(
+          'Xác nhận xóa kịch bản',
+          `<p class="text-sm text-slate-600 dark:text-slate-300">Bạn có chắc chắn muốn xóa vĩnh viễn kịch bản <strong>"${escapeHTML(sc.name)}"</strong> cùng toàn bộ <strong>${sc.devices.length}</strong> thiết bị bên trong không?</p>`,
+          `
+            <button onclick="UI.closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Hủy</button>
+            <button onclick="UI.confirmDeleteScenario('${sc.id}')" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Xóa kịch bản</button>
+          `
+        );
+      }
+
+      function confirmDeleteScenario(scenarioId) {
+        const sc = Store.getScenario(scenarioId);
+        const name = sc ? sc.name : '';
+        Store.deleteScenario(scenarioId);
+        selectedRoom = null;
+        closeModal();
+        render();
+        toast(`Đã xóa kịch bản "${name}".`, 'info');
+      }
+
+      function duplicateActiveScenario() {
+        if (!activeScenarioId) return;
+        const copy = Store.duplicateScenario(activeScenarioId);
+        if (!copy) return;
+        activeScenarioId = copy.id;
+        compareIdB = copy.id;
+        render();
+        toast(`Đã nhân bản thành "${copy.name}"!`, 'success');
+      }
+
+      function copyCompareAToB() {
+        if (!compareIdA || !compareIdB) return;
+        if (Store.copyScenarioContent(compareIdA, compareIdB)) {
+          render();
+          toast('Đã sao chép toàn bộ thiết bị từ kịch bản A sang B!', 'success');
+        }
+      }
+
       function toggleDevice(id) {
-        const sc = Store.getState().scenarios[activeScenarioKey];
+        const sc = Store.getScenario(activeScenarioId);
+        if (!sc) return;
         const dev = sc.devices.find(d => d.id === id);
         if (!dev) return;
         dev.enabled = !dev.enabled;
@@ -1588,7 +1878,8 @@
       }
 
       function updateDeviceHours(id, val) {
-        const sc = Store.getState().scenarios[activeScenarioKey];
+        const sc = Store.getScenario(activeScenarioId);
+        if (!sc) return;
         const dev = sc.devices.find(d => d.id === id);
         if (!dev) return;
         dev.hours = Math.max(0.5, Math.min(24, parseFloat(val) || 1));
@@ -1597,12 +1888,16 @@
       }
 
       function openDeviceModal(deviceId = null) {
-        const sc = Store.getState().scenarios[activeScenarioKey];
+        const sc = Store.getScenario(activeScenarioId);
+        if (!sc) {
+          toast('Hãy tạo một kịch bản trước khi thêm thiết bị.', 'warning');
+          return openScenarioModal();
+        }
         const dev = deviceId ? sc.devices.find(d => d.id === deviceId) : null;
         const rooms = Object.values(SimulationEngine.ROOMS);
 
         openModal(
-          dev ? 'Chỉnh sửa thiết bị' : `Thêm thiết bị vào ${sc.name}`,
+          dev ? 'Chỉnh sửa thiết bị' : `Thêm thiết bị vào "${sc.name}"`,
           `
             <div class="space-y-3 text-sm">
               <div>
@@ -1656,6 +1951,8 @@
       }
 
       function saveDevice(deviceId) {
+        const sc = Store.getScenario(activeScenarioId);
+        if (!sc) return;
         const name = document.getElementById('f-dev-name').value.trim();
         const room = document.getElementById('f-dev-room').value;
         const qty = Math.max(1, parseInt(document.getElementById('f-dev-qty').value, 10) || 1);
@@ -1666,12 +1963,11 @@
 
         if (!name) return toast('Vui lòng nhập tên thiết bị!', 'warning');
 
-        const sc = Store.getState().scenarios[activeScenarioKey];
         if (deviceId) {
           const dev = sc.devices.find(d => d.id === deviceId);
           if (dev) Object.assign(dev, { name, room, qty, watts, hours, startHour, continuous });
         } else {
-          sc.devices.push({ id: Store.uid(), name, room, qty, watts, hours, startHour, continuous, enabled: true });
+          sc.devices.push({ id: Store.uid('dev'), name, room, qty, watts, hours, startHour, continuous, enabled: true });
         }
         Store.save();
         closeModal();
@@ -1680,7 +1976,8 @@
       }
 
       function deleteDevice(id) {
-        const sc = Store.getState().scenarios[activeScenarioKey];
+        const sc = Store.getScenario(activeScenarioId);
+        if (!sc) return;
         sc.devices = sc.devices.filter(d => d.id !== id);
         Store.save();
         render();
@@ -1688,8 +1985,13 @@
       }
 
       function openPresetModal() {
+        const sc = Store.getScenario(activeScenarioId);
+        if (!sc) {
+          toast('Hãy tạo một kịch bản trước khi thêm thiết bị.', 'warning');
+          return openScenarioModal();
+        }
         openModal(
-          '📦 Thư viện thiết bị gia dụng mẫu',
+          `📦 Thư viện thiết bị mẫu → ${sc.name}`,
           `
             <div class="space-y-2 max-h-[55vh] overflow-y-auto pr-1">
               ${Store.PRESETS.map((p, idx) => {
@@ -1712,39 +2014,38 @@
 
       function addPresetDevice(idx) {
         const p = Store.PRESETS[idx];
-        if (!p) return;
-        Store.getState().scenarios[activeScenarioKey].devices.push({
+        const sc = Store.getScenario(activeScenarioId);
+        if (!p || !sc) return;
+        sc.devices.push({
           ...p,
-          id: Store.uid(),
+          id: Store.uid('dev'),
           enabled: true
         });
         Store.save();
         render();
-        toast(`Đã thêm "${p.name}" vào Kịch bản ${activeScenarioKey}!`, 'success');
+        toast(`Đã thêm "${p.name}" vào "${sc.name}"!`, 'success');
       }
 
-      function cloneAToB() {
-        Store.cloneAToB();
-        render();
-        toast('Đã nhân bản toàn bộ Kịch bản A sang Kịch bản B!', 'success');
+      function applyOpt(scenarioId, type) {
+        if (Store.applySmartOptimization(scenarioId, type)) {
+          render();
+          toast('Đã áp dụng giải pháp tối ưu!', 'success');
+        }
       }
 
-      function applyOpt(type) {
-        Store.applySmartOptimizationToB(type);
-        render();
-        toast('Đã áp dụng giải pháp tối ưu vào Kịch bản B!', 'success');
-      }
-
-      function toggleSolarB(checked) {
-        Store.getState().scenarios.B.solar.enabled = !!checked;
+      function toggleSolar(scenarioId, checked) {
+        const sc = Store.getScenario(scenarioId);
+        if (!sc) return;
+        sc.solar.enabled = !!checked;
         Store.save();
         render();
       }
 
-      function updateSolarB(field, val) {
+      function updateSolar(scenarioId, field, val) {
+        const sc = Store.getScenario(scenarioId);
         const num = parseFloat(val);
-        if (!isNaN(num) && num > 0) {
-          Store.getState().scenarios.B.solar[field] = num;
+        if (sc && !isNaN(num) && num > 0) {
+          sc.solar[field] = num;
           Store.save();
           render();
         }
@@ -1800,7 +2101,7 @@
       }
 
       function toggleRoomMaster(roomId) {
-        const nextState = Store.toggleRoomDevices(activeScenarioKey, roomId);
+        const nextState = Store.toggleRoomDevices(activeScenarioId, roomId);
         if (nextState === null) return;
         const rName = SimulationEngine.ROOMS[roomId]?.name || roomId;
         render();
@@ -1879,10 +2180,13 @@
         reader.onload = (e) => {
           try {
             const parsed = JSON.parse(e.target.result);
-            if (!parsed || !parsed.scenarios || !parsed.scenarios.A || !parsed.scenarios.B) {
+            if (!parsed || !parsed.scenarios) {
               throw new Error('Cấu trúc file JSON không hợp lệ.');
             }
             Store.setState(parsed);
+            activeScenarioId = null;
+            compareIdA = null;
+            compareIdB = null;
             render();
             toast('Khôi phục dữ liệu thành công!', 'success');
           } catch (err) {
@@ -1894,21 +2198,24 @@
 
       function openResetModal() {
         openModal(
-          'Khôi phục dữ liệu mặc định',
-          `<p class="text-sm text-slate-600 dark:text-slate-300">Bạn có chắc chắn muốn đặt lại toàn bộ thiết bị, kịch bản A/B và biểu giá về mặc định ban đầu không?</p>`,
+          'Xác nhận xóa toàn bộ dữ liệu',
+          `<p class="text-sm text-slate-600 dark:text-slate-300">Bạn có chắc chắn muốn <strong>xóa sạch toàn bộ kịch bản, thiết bị</strong> và đặt lại biểu giá về mặc định không? Hành động này không thể hoàn tác.</p>`,
           `
             <button onclick="UI.closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Hủy</button>
-            <button onclick="UI.confirmReset()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Xác nhận đặt lại</button>
+            <button onclick="UI.confirmReset()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Xác nhận xóa sạch</button>
           `
         );
       }
 
       function confirmReset() {
         Store.resetDefault();
+        activeScenarioId = null;
+        compareIdA = null;
+        compareIdB = null;
         selectedRoom = null;
         closeModal();
         render();
-        toast('Đã khôi phục dữ liệu mặc định!', 'success');
+        toast('Đã xóa sạch toàn bộ dữ liệu về trạng thái trống ban đầu!', 'success');
       }
 
       return {
@@ -1916,8 +2223,15 @@
         toggleTheme,
         setTab,
         setActiveScenario,
+        setCompareScenario,
         selectRoom,
         closeModal,
+        openScenarioModal,
+        saveScenario,
+        openDeleteScenarioModal,
+        confirmDeleteScenario,
+        duplicateActiveScenario,
+        copyCompareAToB,
         toggleDevice,
         updateDeviceHours,
         openDeviceModal,
@@ -1925,10 +2239,9 @@
         deleteDevice,
         openPresetModal,
         addPresetDevice,
-        cloneAToB,
         applyOpt,
-        toggleSolarB,
-        updateSolarB,
+        toggleSolar,
+        updateSolar,
         updateVat,
         setTariffMode,
         updateFlatPrice,
